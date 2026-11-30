@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <title>CS26 | خريطة الكلية التفاعلية</title>
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://se-george.github.io/1/">
+  <meta property="og:title" content="CS26 | خريطة الكلية التفاعلية">
+  <meta property="og:description" content="خريطة تفاعلية لعرض محاضرات وسكاشن الفرقة الأولي - الفصل الدراسي الأول">
+  <meta property="og:locale" content="ar_AR">
+
+  <!-- Mobile / iOS -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="S1 Map">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+
+  <!-- Cache Control -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="version" content="2026.11.15">
+
+  <!-- Performance -->
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://api.github.com" crossorigin>
+  <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+
+  <!-- Preload Critical Assets with crossorigin -->
+  <link rel="preload" href="style.css" as="style">
+  <link rel="preload" href="script.js" as="script" crossorigin="anonymous">
+  <link rel="preload" href="javascript/core/config.js" as="script" crossorigin="anonymous">
+
+  <!-- Modulepreload with crossorigin -->
+  <link rel="modulepreload" href="javascript/ui/wood-interface.js" crossorigin="anonymous">
+  <link rel="modulepreload" href="javascript/core/state.js" crossorigin="anonymous">
+  <link rel="modulepreload" href="javascript/features/svg-processor.js" crossorigin="anonymous">
+  <link rel="modulepreload" href="javascript/ui/pdf-viewer.js" crossorigin="anonymous">
+
+  <!-- ⚡ Early hints — بيشتغل قبل أي JS تاني -->
+  <script>
+  (function () {
+    try {
+      var addHint = function (rel, href, attrs) {
+        var link = document.createElement('link');
+        link.rel = rel;
+        link.href = href;
+        for (var k in attrs) link.setAttribute(k, attrs[k]);
+        document.head.appendChild(link);
+      };
+
+      if (!localStorage.getItem('preload_done')) {
+        addHint('modulepreload', 'javascript/features/preload-game.js', { crossorigin: 'anonymous' });
+        return;
+      }
+
+      var group = localStorage.getItem('selectedGroup');
+      var img = /^[A-F]$/.test(group || '') && localStorage.getItem('map_img:' + group);
+      if (img && /^image\/[A-F]\/[\w.-]+\.webp$/.test(img)) {
+        addHint('preload', img, { as: 'image', type: 'image/webp', fetchpriority: 'high' });
+      }
+    } catch (e) { /* التخزين مقفول: نكمّل عادي */ }
+  })();
+  </script>
+
+  <!-- Icons -->
+  <link rel="icon" type="image/png" href="image/0.webp">
+  <link rel="apple-touch-icon" href="image/0.webp">
+  <link rel="apple-touch-icon" sizes="152x152" href="image/0.webp">
+  <link rel="apple-touch-icon" sizes="180x180" href="image/0.webp">
+  <link rel="apple-touch-icon" sizes="167x167" href="image/0.webp">
+
+  <!-- Styles -->
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    /* ===== iOS Install Banner ===== */
+    #ios-install-banner {
+      display: none;
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      z-index: 99999;
+      background: #1a1a2e;
+      color: #fff;
+      padding: 14px 16px;
+      font-family: Arial, sans-serif;
+      font-size: 14px;
+      direction: rtl;
+      box-shadow: 0 -2px 12px rgba(0,0,0,0.5);
+      border-top: 1px solid #333;
+      align-items: center;
+      gap: 12px;
+    }
+    #ios-install-banner.show { display: flex; }
+    #ios-install-banner img { width: 40px; height: 40px; border-radius: 8px; flex-shrink: 0; }
+    #ios-install-banner .banner-text { flex: 1; line-height: 1.5; }
+    #ios-install-banner .banner-text strong { display: block; margin-bottom: 2px; }
+    #ios-install-banner .banner-text span { color: #aaa; font-size: 12px; }
+    #ios-install-banner .banner-close { background: none; border: none; color: #aaa; font-size: 20px; cursor: pointer; padding: 0 4px; flex-shrink: 0; }
+    #ios-install-banner .share-icon { display: inline-block; background: #007aff; border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+  </style>
+</head>
+<body>
+
+<!-- ===== iOS Install Banner ===== -->
+<div id="ios-install-banner">
+  <img src="image/0.webp" alt="أيقونة التطبيق">
+  <div class="banner-text">
+    <strong>أضف التطبيق للشاشة الرئيسية</strong>
+    <span>اضغط <span class="share-icon">⬆️</span> ثم "Add to Home Screen"</span>
+  </div>
+  <button class="banner-close" id="ios-banner-close">✕</button>
+</div>
+
+<!-- شاشة اختيار طريقة الفتح -->
+<div id="open-method-popup" class="hidden">
+  <div class="method-container">
+    <div class="method-header">
+      <h2>اختر طريقة الفتح</h2>
+      <span class="method-close" id="method-close-btn">✖️</span>
+    </div>
+    <div class="method-filename" id="method-filename">اسم الملف</div>
+    <div class="method-preview">
+      <canvas id="method-preview-canvas"></canvas>
+      <div class="method-loading" id="method-loading">⏳ جاري التحميل...</div>
+    </div>
+    <div class="method-buttons">
+      <button class="method-btn browser-btn" id="open-browser-btn">
+        <span class="method-btn-icon">🌐</span>
+        <span class="method-btn-text">Browser</span>
+      </button>
+      <button class="method-btn drive-btn" id="open-drive-btn">
+        <span class="method-btn-icon">💾</span>
+        <span class="method-btn-text">Google Drive</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 🎮 شاشة Preload المحسنة -->
+<div id="preload-screen" class="hidden">
+  <div class="preload-container">
+    <div class="notice">
+      💡 هذه الصفحة تظهر في أول زيارة فقط — الملفات ستُخزن في الكاش للتحميل السريع لاحقاً
+    </div>
+    <div class="logo">🏥</div>
+    <h1>جاري التحميل</h1>
+    <div class="subtitle">تجنب العدوى 🦠 واجمع العلاج 💊</div>
+
+    <!-- شريط التقدم -->
+    <div class="progress-container">
+      <div class="progress-bar" id="progressBar">0%</div>
+    </div>
+    <div class="file-status" id="fileStatus">جاري البدء...</div>
+    <button class="continue-btn" id="continueBtn">متابعة إلى الموقع ➡️</button>
+
+    <!-- 🎮 حاوية اللعبة المحسنة -->
+    <div class="game-container" id="gameContainer">
+      <!-- إحصائيات اللعبة -->
+      <div class="game-stats">
+        <div class="game-stat">❤️ <span id="heartsDisplay">0</span></div>
+        <div class="game-stat">⭐ <span id="scoreDisplay">0</span></div>
+      </div>
+
+      <!-- 🏆 عرض الرقم القياسي الشخصي -->
+      <div id="personalRecordDisplay" title="رقمك القياسي">
+        🏆 <span id="personalRecordValue">0</span>
+      </div>
+
+      <!-- اللاعب -->
+      <div class="runner" id="runner">👨‍⚕️</div>
+
+      <!-- شاشة النهاية -->
+      <div class="game-overlay" id="gameOverlay">
+        <h2>🎮 انتهت اللعبة!</h2>
+        <div class="final-score" id="finalScore">النقاط: 0</div>
+
+        <!-- 🎉 رسالة الرقم القياسي -->
+        <div id="recordMessage"></div>
+
+        <button class="restart-btn" id="restartBtn" title="إعادة اللعب">🔄</button>
+
+        <!-- 🏆 قائمة أفضل 5 لاعبين -->
+        <div class="leaderboard">
+          <h3>🏆 أفضل 5 لاعبين عالمياً</h3>
+          <ul class="leaderboard-list" id="leaderboardList">
+            <li class="leaderboard-item">
+              <span class="leaderboard-rank">-</span>
+              <span class="leaderboard-name">جاري التحميل...</span>
+              <span class="leaderboard-score">-</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- أزرار التحكم -->
+    <div class="controls">
+      <button class="control-btn" id="leftBtn">➡️</button>
+      <button class="control-btn" id="rightBtn">⬅️</button>
+    </div>
+
+    <!-- ========================================
+         🏆 Top 5 الحية - تحت اللعبة دائماً
+    ========================================= -->
+    <div id="live-leaderboard-section">
+      <div class="live-lb-header">
+        <span class="live-lb-title">🏆 أفضل 5 لاعبين</span>
+        <span class="live-lb-status" id="liveLeaderboardStatus">⏳ جاري التحميل...</span>
+      </div>
+      <div class="live-lb-scroll">
+        <ul class="live-lb-list" id="liveLeaderboardList">
+          <li class="live-lb-item live-lb-loading">
+            <span class="live-lb-skeleton"></span>
+            <span class="live-lb-skeleton" style="width:60%"></span>
+            <span class="live-lb-skeleton" style="width:40px"></span>
+          </li>
+          <li class="live-lb-item live-lb-loading">
+            <span class="live-lb-skeleton"></span>
+            <span class="live-lb-skeleton" style="width:50%"></span>
+            <span class="live-lb-skeleton" style="width:40px"></span>
+          </li>
+          <li class="live-lb-item live-lb-loading">
+            <span class="live-lb-skeleton"></span>
+            <span class="live-lb-skeleton" style="width:70%"></span>
+            <span class="live-lb-skeleton" style="width:40px"></span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- شاشة اختيار المجموعة -->
+<div id="group-selection-screen">
+  <div id="group-selection-content">
+    <h1>اختر مجموعتك</h1>
+    <div id="group-buttons">
+      <button class="group-btn" data-group="A"><span class="group-letter">A</span><span class="group-label">Group A</span></button>
+      <button class="group-btn" data-group="B"><span class="group-letter">B</span><span class="group-label">Group B</span></button>
+      <button class="group-btn" data-group="C"><span class="group-letter">C</span><span class="group-label">Group C</span></button>
+      <button class="group-btn" data-group="D"><span class="group-letter">D</span><span class="group-label">Group D</span></button>
+      <button class="group-btn" data-group="E"><span class="group-letter">E</span><span class="group-label">Group E</span></button>
+      <button class="group-btn" data-group="F"><span class="group-letter">F</span><span class="group-label">Group F</span></button>
+    </div>
+    <p style="color: #888; font-size: 12px; margin-top: 15px;">
+      💡 يمكنك تغيير المجموعة لاحقاً من زر "🔄 Change Group"
+    </p>
+  </div>
+</div>
+
+<!-- شريط الأدوات -->
+<div id="js-toggle-container" class="top">
+  <div id="search-container">
+    <input type="text" id="search-input" placeholder="ابحث باسم الملف..." autocomplete="off">
+    <span id="search-icon" class="clickable-area">🔙</span>
+  </div>
+  <div class="controls-row">
+    <span id="move-toggle">↕️</span>
+    <span id="eye-toggle" title="إخفاء/إظهار البحث">👁️</span>
+    <div class="hover-toggle-container">
+      <span>Hover</span>
+      <label class="switch">
+        <input type="checkbox" id="js-toggle" checked>
+        <span class="slider round"></span>
+      </label>
+    </div>
+  </div>
+</div>
+
+<div id="eye-toggle-standalone" class="top">👁️</div>
+
+<!-- شاشة التحميل -->
+<div id="loading-overlay">
+  <div id="loading-content">
+    <img id="splash-image" src="image/0.webp" alt="شعار التحميل" />
+    <h1 id="project-loading-title">جاري التحميل...</h1>
+    <div id="loader-lights">
+      <div class="light-bulb" id="bulb-1"></div>
+      <div class="light-bulb" id="bulb-2"></div>
+      <div class="light-bulb" id="bulb-3"></div>
+      <div class="light-bulb" id="bulb-4"></div>
+    </div>
+    <div id="legend">
+      <div class="legend-item red">أسئلة</div>
+      <div class="legend-item yellow">محاضرات</div>
+      <div class="legend-item white">مواد أخرى</div>
+      <div class="legend-item purple">إجابات</div>
+      <div class="legend-item green">سكاشن العملي</div>
+      <div class="legend-item blue">فيديو شرح</div>
+    </div>
+  </div>
+</div>
+
+<!-- نافذة معاينة PDF -->
+<div id="pdf-preview-popup" class="floating-preview">
+  <div class="preview-container">
+    <div class="preview-header">
+      <span class="method-close" id="preview-close-btn" role="button" aria-label="إغلاق المعاينة">✖️</span>
+      <div class="preview-title" id="preview-filename">معاينة الملف</div>
+      <button class="preview-btn preview-open-btn" id="preview-open-btn">📄 فتح</button>
+    </div>
+    <div class="preview-canvas-container">
+      <div class="preview-loading" id="preview-loading">⏳ جاري التحميل...</div>
+      <canvas id="preview-canvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- الخريطة التفاعلية -->
+<div id="scroll-container">
+<svg id="main-svg"
+     xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     height="2454"
+     preserveAspectRatio="xMinYMin meet">
+    <defs></defs>
+    <g transform="translate(0,0)" id="files-list-container">
+      <image data-src="image/wood.webp" x="0" y="0" width="1024" height="2454" style="pointer-events: none;" />
+    </g>
+    <g id="dynamic-links-group"></g>
+    <g id="group-specific-content"></g>
+    <g id="fixed-controls-layer">
+      <g id="change-group-btn" style="cursor: pointer;">
+        <rect x="120" y="100" width="250" height="50" rx="10"/>
+        <text id="group-btn-text" x="245" y="130" text-anchor="middle" dominant-baseline="middle">Change Group 🔄</text>
+      </g>
+      <g id="preload-btn" style="cursor: pointer;">
+        <rect x="387" y="100" width="250" height="50" rx="10"/>
+        <text x="512" y="130" text-anchor="middle" dominant-baseline="middle">Loading screen 🎮</text>
+      </g>
+      <g id="reset-btn" style="cursor: pointer;">
+        <rect x="654" y="100" width="250" height="50" rx="10"/>
+        <text id="reset-btn-text" x="779" y="130" text-anchor="middle" dominant-baseline="middle">Clear cache 🗑</text>
+      </g>
+      <g id="back-button-group" style="cursor: pointer;">
+        <rect id="back-btn" x="112" y="160" width="800" height="70" rx="15" />
+        <text x="512" y="195" id="back-btn-text" text-anchor="middle" dominant-baseline="middle">➡️ إلى الخريطة ➡️</text>
+      </g>
+      <g id="update-btn" style="cursor: pointer;">
+        <rect x="520" y="14" width="384" height="56" rx="10"/>
+        <text id="update-btn-text" x="712" y="43" text-anchor="middle" dominant-baseline="middle">🌐 تحديث الموقع</text>
+      </g>
+      <g id="app-btn" style="cursor: pointer;">
+        <rect x="120" y="14" width="384" height="56" rx="10"/>
+        <text id="app-btn-text" x="312" y="43" text-anchor="middle" dominant-baseline="middle">📱 تحميل التطبيق</text>
+      </g>
+    </g>
+  </svg>
+</div>
+
+<!-- ✅ السكريبت الرئيسي – نقطة الدخول الوحيدة -->
+<script type="module" src="script.js"></script>
+<script src="tracker.js"></script>
+
+<!-- ✅ Service Worker Registration (Smart Update) -->
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // نطلب من المتصفح تجاهل كاش الـ HTTP لملف sw.js
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then(registration => {
+        console.log('✅ Service Worker مسجل');
+        
+        // فحص التحديثات فوراً عند تحميل الصفحة
+        registration.update();
+
+        // من غير confirm: sw.js بيفعّل نفسه (skipWaiting في install + clients.claim في activate)،
+        // فالـ reload بيحصل في controllerchange تحت سواء المستخدم وافق أو لأ — السؤال كان شكلي.
+      })
+      .catch(err => console.error('❌ فشل تسجيل SW:', err));
+  });
+
+  // أول تثبيت: الـ SW بيعمل claim فبيطلع controllerchange من غير ما يكون فيه تحديث، والـ reload وقتها
+  // كان بيقطع شاشة التحميل الأولى. بنعمل reload بس لو الصفحة كان عليها SW قبل كده (يعني تحديث فعلًا).
+  let hadController = !!navigator.serviceWorker.controller;
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; }
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+}
+</script>
+
+<!-- ✅ فحص التحديثات من GitHub -->
+<script>
+async function checkForUpdates() {
+  try {
+    const lastCheck = localStorage.getItem('last_update_check');
+    const now = Date.now();
+    if (lastCheck && (now - parseInt(lastCheck)) < 300000) return;
+
+    const response = await fetch(
+      'https://api.github.com/repos/se-george/1/commits/main',
+      { cache: 'no-store', headers: { 'Accept': 'application/vnd.github.v3+json' } }
+    );
+    if (!response.ok) return;
+    const data = await response.json();
+    const latestSha = data.sha.substring(0, 7);
+    const lastSha = localStorage.getItem('last_commit_sha');
+
+    if (!lastSha) {
+      localStorage.setItem('last_commit_sha', latestSha);
+      localStorage.setItem('last_update_check', now.toString());
+      return;
+    }
+
+    if (lastSha !== latestSha) {
+      console.log('🆕 تحديث جديد متاح:', latestSha);
+      const { clearAppCaches } = await import('./javascript/core/utils.js');
+      await clearAppCaches();
+      localStorage.setItem('last_commit_sha', latestSha);
+      localStorage.removeItem('preload_done');
+      window.location.reload(true);
+    } else {
+      localStorage.setItem('last_update_check', now.toString());
+    }
+  } catch (error) {
+    console.warn('⚠️ خطأ في فحص التحديثات:', error);
+  }
+}
+window.addEventListener('load', checkForUpdates);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) checkForUpdates();
+});
+</script>
+
+<!-- iOS Install Banner Logic -->
+<script>
+(function () {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.navigator.standalone === true;
+  const dismissed = localStorage.getItem('ios_banner_dismissed');
+  if (isIOS && !isStandalone && !dismissed) {
+    const banner = document.getElementById('ios-install-banner');
+    setTimeout(() => { if (banner) banner.classList.add('show'); }, 2500);
+    const closeBtn = document.getElementById('ios-banner-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        banner.classList.remove('show');
+        localStorage.setItem('ios_banner_dismissed', '1');
+      });
+    }
+  }
+})();
+</script>
+</body>
+</html>
