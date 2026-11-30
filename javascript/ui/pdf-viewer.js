@@ -4,8 +4,8 @@
 
 import { NAV_STATE } from '../core/config.js';
 import { pushNavigationState, popNavigationState, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
-import { resetBrowserZoom, resetBrowserZoomOnReturn, getThumbUrl, resetSvgZoom, rawFileUrl, isShown } from '../core/utils.js';
-import { isNativeApp, syncAndOpenFile } from '../features/sync-local.js';
+import { resetBrowserZoom, resetBrowserZoomForOpen, restoreZoomAfterReturn, getThumbUrl, resetSvgZoom, rawFileUrl, isShown } from '../core/utils.js';
+import { isNativeApp, getPlugin, syncAndOpenFile } from '../features/sync-local.js';
 
 export let currentPreviewItem = null;
 
@@ -405,12 +405,12 @@ export async function openOnDevice(item) {
     showToast('⏳ جاري فتح الملف...', 0);
 
     try {
+        // تصفير الزوم لحظة الفتح والصفحة لسه ظاهرة (لو هي مزوّمة)، وبنستنى لحد ما الزوم يرجع شغال قبل ما الملف يتفتح
+        // والصفحة تتخفى. قفل الـ viewport وهي بتتخفى هو اللي كان بيسيب الزوم معطّل لحد ما التطبيق يتقفل.
+        await resetBrowserZoomForOpen();
         const result = await syncAndOpenFile(item.path);
         if (result.ok) {
             hideToast();
-            // الملف اتفتح في برنامج تاني والصفحة بتتخفى دلوقتي: التصفير لحظة الرجوع. قفل الـ viewport وهي بتتخفى
-            // كان بيسيب الزوم معطّل لحد ما التطبيق يتقفل، ولا بنصفّر وإحنا مستنيين التنزيل عشان ما يتصادفش مع تبديل الشاشة
-            resetBrowserZoomOnReturn();
             if (typeof trackSvgOpen === 'function') trackSvgOpen(item.path);
         } else {
             showToast(result.message || 'تعذر فتح الملف', 6000);
@@ -434,6 +434,20 @@ export function smartOpen(item) {
 }
 
 export function initPDFViewer() {
+    // التطبيق: الرجوع من عارض الـ PDF بيعمل حدث رسمي من Capacitor (appStateChange). بنتأكد وقتها إن الزوم شغال،
+    // وده بيكمّل أحداث الصفحة (visibilitychange / focus) لو أي واحد فيهم ما اتبعتش على جهاز معيّن
+    if (isNativeApp()) {
+        const App = getPlugin('App');
+        if (App && typeof App.addListener === 'function') {
+            try {
+                const registration = App.addListener('appStateChange', (state) => {
+                    if (state && state.isActive) restoreZoomAfterReturn();
+                });
+                if (registration && typeof registration.catch === 'function') registration.catch(() => {});
+            } catch (err) { /* مش مهم: أحداث الصفحة بتغطي نفس الحالة */ }
+        }
+    }
+
     const closePreviewBtn = document.getElementById('preview-close-btn');
     const openFromPreviewBtn = document.getElementById('preview-open-btn');
     const previewPopup = document.getElementById('pdf-preview-popup');

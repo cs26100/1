@@ -249,53 +249,82 @@ export function resetSvgZoom() {
 // ---------- تصفير الزوم بالأصابع ----------
 // الـ viewport العادي (الزوم شغال لحد 5x) — لازم يطابق الـ meta اللي في index.html
 const VIEWPORT_ZOOMABLE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes';
+// نفس الزوم بحد أقصى مختلف بـ 0.01: بيجبر المتصفح يحدّث حدود الزوم من غير أي قفل (علاج بعد الرجوع للتطبيق)
+const VIEWPORT_NUDGE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.01, user-scalable=yes';
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
-const LOCK_MIN_MS = 60;           // قفل أحدث من كده بيخلّص بتاعه لوحده، والعلاج التلقائي ما يلمسوش
-const PENDING_RESET_MS = 1500;    // تصفير مؤجّل: لو الصفحة لسه ظاهرة بعد المدة دي نصفّر عادي
+const LOCK_MIN_MS = 60;            // قفل أحدث من كده بيخلّص بتاعه لوحده، والعلاج التلقائي ما يلمسوش
+const ZOOMED_MIN_SCALE = 1.01;     // أكبر من كده = الصفحة مزوّمة بالأصابع فعلًا
+const RETURN_DEBOUNCE_MS = 250;    // أكتر من حدث رجوع في نفس اللحظة (visibilitychange + focus + ...) = علاج واحد
 
 let zoomLockedAt = 0;
 let zoomUnlockTimer = null;
-let zoomResetPending = false;
-let zoomPendingTimer = null;
+let zoomNudgeTimer = null;
+let lastReturnAt = -Infinity;
 
 const viewportMeta = () => document.querySelector('meta[name=viewport]');
 
 // فك القفل: الزوم بالأصابع شغال تاني
 export function unlockBrowserZoom() {
     clearTimeout(zoomUnlockTimer);
-    zoomUnlockTimer = null;
+    clearTimeout(zoomNudgeTimer);
+    zoomUnlockTimer = zoomNudgeTimer = null;
     const viewport = viewportMeta();
     if (viewport && viewport.content !== VIEWPORT_ZOOMABLE) viewport.content = VIEWPORT_ZOOMABLE;
+}
+
+// الصفحة مزوّمة بالأصابع دلوقتي؟ (لو المتصفح مش بيدعم visualViewport نعتبرها مزوّمة)
+export function isPageZoomed() {
+    const vv = window.visualViewport;
+    return !vv || typeof vv.scale !== 'number' || vv.scale > ZOOMED_MIN_SCALE;
 }
 
 // تصفير زوم المتصفح (للموبايل - Pinch Zoom): قفل لحظي (الزوم بيرجع 1x) ثم فك
 export function resetBrowserZoom() {
     const viewport = viewportMeta();
     if (!viewport) return;
-    zoomResetPending = false;
-    // الصفحة مخفية (المستخدم في برنامج تاني): ما نقفلش الـ viewport وهي مخفية، نصفّر أول ما يرجع
-    if (document.hidden) { zoomResetPending = true; return; }
-
+    clearTimeout(zoomNudgeTimer);
     viewport.content = VIEWPORT_LOCKED;
     zoomLockedAt = performance.now();
 
     // الفك بعد فريم واحد. ومعاه مؤقّت احتياطي: requestAnimationFrame بيقف لو الصفحة اتخفت قبل الفريم
-    // (فتح ملف في برنامج تاني بيحصل فورًا) وكان الزوم بيفضل مقفول لحد ما التطبيق يتقفل
     clearTimeout(zoomUnlockTimer);
     requestAnimationFrame(unlockBrowserZoom);
     zoomUnlockTimer = setTimeout(unlockBrowserZoom, 120);
 }
 
-// تصفير مؤجّل للفتح في برنامج تاني (التطبيق): بدل ما نقفل الـ viewport والصفحة بتتخفى، نصفّر لحظة الرجوع
-export function resetBrowserZoomOnReturn() {
-    zoomResetPending = true;
-    clearTimeout(zoomPendingTimer);
-    zoomPendingTimer = setTimeout(flushPendingZoomReset, PENDING_RESET_MS);
+// بيستنى عدد فريمات (أو المدة القصوى لو الفريمات واقفة)
+function waitFrames(frames, maxMs) {
+    return new Promise((resolve) => {
+        let left = frames;
+        let timer = null;
+        const finish = () => { clearTimeout(timer); resolve(); };
+        timer = setTimeout(finish, maxMs);
+        const step = () => { if (--left <= 0) finish(); else requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+    });
 }
 
-function flushPendingZoomReset() {
-    clearTimeout(zoomPendingTimer);
-    if (zoomResetPending && !document.hidden) resetBrowserZoom();
+// تصفير الزوم لحظة فتح ملف في برنامج تاني (التطبيق). الصفحة لسه ظاهرة: بنقفل الـ viewport فريمين (التصفير بيوصل للشاشة
+// فعلًا) وبعدين نفكّه وبنستنى لحد ما يستقر، وبعد كده بس الملف يتفتح والصفحة تتخفى. قفل الـ viewport وهي بتتخفى هو اللي
+// كان بيسيب الزوم معطّل. لو الصفحة مش مزوّمة أصلًا مفيش قفل ولا تأخير.
+export async function resetBrowserZoomForOpen() {
+    const viewport = viewportMeta();
+    if (!viewport || !isPageZoomed()) return false;
+    try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            clearTimeout(zoomUnlockTimer);
+            clearTimeout(zoomNudgeTimer);
+            viewport.content = VIEWPORT_LOCKED;
+            zoomLockedAt = performance.now();
+            await waitFrames(2, 100);
+            unlockBrowserZoom();
+            await waitFrames(2, 100);
+            if (!isPageZoomed()) break;      // اتصفّرت. لو لأ نحاول مرة كمان
+        }
+    } finally {
+        unlockBrowserZoom();                 // مهما حصل: الزوم يرجع شغال قبل ما نكمّل
+    }
+    return true;
 }
 
 // قفل فضل لأي سبب (الفك ضاع) ← نفكّه. القفل الطازة بنسيبه لحد ما يخلّص بتاعه
@@ -306,15 +335,32 @@ function unlockIfStuck() {
     unlockBrowserZoom();
 }
 
-// علاج تلقائي: أول ما المستخدم يرجع للتطبيق/الصفحة أو يلمس الشاشة
-function onBackVisible() {
-    if (document.hidden) return;
-    unlockIfStuck();
-    flushPendingZoomReset();
+// تحديث حدود الزوم من غير قفل (الحد الأقصى 5.01 لفريم ثم 5.0)
+function nudgeZoomLimits() {
+    const viewport = viewportMeta();
+    if (!viewport || viewport.content === VIEWPORT_LOCKED) return;
+    clearTimeout(zoomNudgeTimer);
+    viewport.content = VIEWPORT_NUDGE;
+    zoomNudgeTimer = setTimeout(unlockBrowserZoom, 100);
 }
-document.addEventListener('visibilitychange', onBackVisible);
-document.addEventListener('resume', onBackVisible);          // Capacitor
-window.addEventListener('pageshow', onBackVisible);
+
+// المستخدم رجع للتطبيق/الصفحة (من عارض PDF مثلًا): بنتأكد إن الزوم شغال. من غير أي قفل ومن غير ما نصفّر حاجة.
+// بيتنادى من أحداث الصفحة (visibilitychange / focus / resume) ومن حدث Capacitor (appStateChange)
+export function restoreZoomAfterReturn() {
+    const now = performance.now();
+    if (now - lastReturnAt < RETURN_DEBOUNCE_MS) return;
+    lastReturnAt = now;
+    unlockIfStuck();
+    nudgeZoomLimits();
+    setTimeout(nudgeZoomLimits, 700);        // مرة كمان بعد ما الشاشة تستقر
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') restoreZoomAfterReturn();
+});
+document.addEventListener('resume', restoreZoomAfterReturn);          // Capacitor
+window.addEventListener('focus', restoreZoomAfterReturn);
+window.addEventListener('pageshow', (e) => { if (e.persisted) restoreZoomAfterReturn(); });
 window.addEventListener('touchstart', unlockIfStuck, { capture: true, passive: true });
 
 // العنصر معروض فعلًا؟ (بيقرا الـ CSS الفعلي مش الـ style المباشر بس)
