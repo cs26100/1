@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes">
-  <title>CS26 | خريطة الكلية التفاعلية</title>
+  <title>Semester 1 | خريطة الكلية التفاعلية</title>
   <!-- Open Graph -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://se-george.github.io/1/">
-  <meta property="og:title" content="CS26 | خريطة الكلية التفاعلية">
+  <meta property="og:url" content="https://se-g.github.io/1/">
+  <meta property="og:title" content="Semester 1 | خريطة الكلية التفاعلية">
   <meta property="og:description" content="خريطة تفاعلية لعرض محاضرات وسكاشن الفرقة الأولي - الفصل الدراسي الأول">
   <meta property="og:locale" content="ar_AR">
 
@@ -361,22 +361,14 @@
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    // نطلب من المتصفح تجاهل كاش الـ HTTP لملف sw.js
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
       .then(registration => {
         console.log('✅ Service Worker مسجل');
-        
-        // فحص التحديثات فوراً عند تحميل الصفحة
         registration.update();
-
-        // من غير confirm: sw.js بيفعّل نفسه (skipWaiting في install + clients.claim في activate)،
-        // فالـ reload بيحصل في controllerchange تحت سواء المستخدم وافق أو لأ — السؤال كان شكلي.
       })
       .catch(err => console.error('❌ فشل تسجيل SW:', err));
   });
 
-  // أول تثبيت: الـ SW بيعمل claim فبيطلع controllerchange من غير ما يكون فيه تحديث، والـ reload وقتها
-  // كان بيقطع شاشة التحميل الأولى. بنعمل reload بس لو الصفحة كان عليها SW قبل كده (يعني تحديث فعلًا).
   let hadController = !!navigator.serviceWorker.controller;
   let refreshing = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -397,7 +389,7 @@ async function checkForUpdates() {
     if (lastCheck && (now - parseInt(lastCheck)) < 300000) return;
 
     const response = await fetch(
-      'https://api.github.com/repos/se-george/1/commits/main',
+      'https://api.github.com/repos/se-g/1/commits/main',
       { cache: 'no-store', headers: { 'Accept': 'application/vnd.github.v3+json' } }
     );
     if (!response.ok) return;
