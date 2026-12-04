@@ -816,7 +816,7 @@ export function renderNameInput() {
             }
             updateWelcomeMessages();
             updateWoodInterface();
-            alert("Wellcome" + name.trim());
+            alert("Welcome" + name.trim());
         }
     };
 
@@ -828,11 +828,11 @@ export function updateWelcomeMessages() {
     const displayName = getDisplayName();   // بترجع HEX ID تلقائياً لو مفيش اسم
     const groupScreenH1 = document.querySelector('#group-selection-screen h1');
     if (groupScreenH1) {
-        groupScreenH1.innerHTML = `Wellcom <span style="color: #ffca28;">${displayName}</span> Choose your Group`;
+        groupScreenH1.innerHTML = `Welcome <span style="color: #ffca28;">${displayName}</span> Choose your Group`;
     }
     const loadingH1 = document.querySelector('#loading-content h1');
     if (loadingH1 && currentGroup) {
-        loadingH1.innerHTML = `Wellcom <span style="color: #ffca28;">${displayName}</span><br>in ${APP_TITLE}`;
+        loadingH1.innerHTML = `Welcome <span style="color: #ffca28;">${displayName}</span><br>in ${APP_TITLE}`;
     }
 }
 
