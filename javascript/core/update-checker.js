@@ -1,12 +1,6 @@
 // ============================================
 // update-checker.js - زرّين التحديث أعلى صفحة الخشب
 // ============================================
-// 🌐 #update-btn  تحديث الموقع: بنقارن آخر commit على main بالمحفوظ. لو اتغير → نمسح الكاش ونعيد التحميل.
-//                 (شغال في المتصفح وجوه الـ APK، لأن الـ APK بيفتح الموقع نفسه.)
-// 📱 #app-btn     التطبيق (APK): بيعرض رقم آخر إصدار منشور في GitHub Releases دايمًا.
-//                 - في المتصفح: ضغطة واحدة = تنزيل مباشر لملف الـ APK.
-//                 - جوه التطبيق: بيقارن الإصدار المثبّت بآخر إصدار، ولو فيه أحدث الضغطة بتنزّله.
-
 import { RELEASES_API_URL, RELEASES_PAGE_URL, apkDownloadUrl, GITHUB_USER, REPO_NAME } from './config.js';
 import { clearAppCaches } from './utils.js';
 import { isNativeApp, getPlugin } from '../features/sync-local.js';
@@ -16,6 +10,7 @@ const RELEASE_CACHE_KEY = 'app_release_cache';
 // حد GitHub API من غير توكن = 60 طلب/ساعة لكل IP (وشبكات الموبايل بتتشارك الـ IP) فبنخزّن آخر إصدار
 const RELEASE_TTL_MS = 30 * 60 * 1000;
 const BUTTON_TEXT_MAX_WIDTH = 360;      // عرض الزر 384 − هامش
+const CACHE_NAME_RE = /^semester-1-cache-v(\d+)$/;   // لازم يطابق sw.js: CACHE_FAMILY + '-cache-v' + رقم
 
 const lsGet = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
 const lsSet = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* التخزين مقفول */ } };
@@ -71,6 +66,40 @@ async function githubJson(url) {
     }
 }
 
+// ============================================
+// 🗂️ رقم الكاش الحالي (من CacheStorage)
+// ============================================
+// الـ SW بيحط الكاش في 'semester-1-cache-vNN'. بنقرا أحدث رقم موجود.
+// شغال من الـ main thread مباشرة — مش محتاجين نسأل الـ SW.
+async function getCurrentCacheVersion() {
+    try {
+        if (!('caches' in window)) return null;
+        const keys = await caches.keys();
+        let max = 0;
+        for (const key of keys) {
+            const m = key.match(CACHE_NAME_RE);
+            if (m) {
+                const v = parseInt(m[1], 10);
+                if (v > max) max = v;
+            }
+        }
+        return max > 0 ? max : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function siteBaseText(version) {
+    return version ? `🌐 تحديث الموقع (v${version})` : '🌐 تحديث الموقع';
+}
+
+// نضبط النص الأساسي للزر مع رقم الكاش الحالي. بترجع الرقم أو null.
+async function refreshSiteButton() {
+    const version = await getCurrentCacheVersion();
+    siteLabel.setBase(siteBaseText(version));
+    return version;
+}
+
 // "v1.2.10" → [1, 2, 10]
 const versionParts = (v) => String(v || '').replace(/^[^\d]*/, '').split('.').map(n => parseInt(n, 10) || 0);
 const tagLabel = (v) => 'v' + String(v || '').replace(/^[^\d]*/, '');
@@ -104,7 +133,9 @@ async function checkWebUpdate() {
         return false;
     }
 
-    siteLabel.set('🆕 تحديث جديد...');
+    // نمسح الكاش ونعيد التحميل. الرقم (vNN) بيتغيّر بس لو sw.js نفسه اتغيّر —
+    // لو التغيير في ملفات المحتوى بس، الرقم هيفضل نفسه لكن المحتوى بيتحدّث.
+    siteLabel.set('🆕 جاري التحديث...');
     await clearAppCaches();
     lsSet('last_commit_sha', latest);
     lsRemove('preload_done');
@@ -115,10 +146,17 @@ async function checkWebUpdate() {
 export async function checkForUpdates() {
     if (siteBusy) return;
     siteBusy = true;
+
+    // نحدّث رقم الكاش المعروض قبل الفحص (الـ SW ممكن يكون اتحدّث في الخلفية)
+    await refreshSiteButton();
+
     siteLabel.set('⏳ جاري التحقق...');
     try {
         if (await checkWebUpdate()) return;          // الصفحة بتتعمل reload
-        siteLabel.set('✅ الموقع محدّث', 6000);
+
+        // نقرا الرقم تاني بعد الفحص (في حالة نادرة إن الـ SW اتنشّط في الوقت ده)
+        const version = await getCurrentCacheVersion();
+        siteLabel.set(version ? `✅ محدّث (v${version})` : '✅ الموقع محدّث', 6000);
     } catch (err) {
         console.error('❌ خطأ أثناء التحقق من تحديث الموقع:', err);
         siteLabel.set('⚠️ تعذر التحقق', 6000);
@@ -220,6 +258,9 @@ export async function initUpdateButtons() {
     appState.native = isNativeApp();
     appState.release = readReleaseCache();
     renderAppButton();
+
+    // 🌐 زر تحديث الموقع: نعرض رقم الكاش الحالي فوراً (من غير انتظار الشبكة)
+    refreshSiteButton().catch(() => {});
 
     const [installed, release] = await Promise.all([
         appState.native ? getInstalledVersion() : null,
