@@ -794,9 +794,9 @@ export function renderNameInput() {
     const currentHex = getStaticHexId();
 
     if (currentName && currentName.trim()) {
-        label.textContent = `Welcome ${currentName} - اضغط لتعديل اسمك يا`;
+        label.textContent = `Welcome ${currentName} - اضغط لتعديل اسمك`;
     } else {
-        label.textContent = `Welcome ${currentHex} - اضغط لتعديل اسمك يا`;
+        label.textContent = `Welcome ${currentHex} - اضغط لتعديل اسمك`;
     }
 
     inputGroup.appendChild(bg);
@@ -806,7 +806,7 @@ export function renderNameInput() {
     inputGroup.onclick = () => {
         const existingName = localStorage.getItem('user_real_name');
         const promptMessage = existingName ?
-            `الاسم الحالي: ${existingName}\nأدخل اسم جديد أو اترك فارغاً للإلغاء:` :
+            `الاسم الحالي: ${existingName}\nأدخل اسماً جديداً أو اتركه فارغاً للإلغاء:` :
             `اسمك الحالي مؤقت (${currentHex}).\nاكتب اسمك اللي عايز يظهر في المتصدرين:`;
         const name = prompt(promptMessage, existingName || "");
         if (name !== null && name.trim()) {
