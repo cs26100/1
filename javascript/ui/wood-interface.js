@@ -2,8 +2,8 @@
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // ============================================
 
-import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
-import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
+import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS, APP_TITLE } from '../core/config.js';
+import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl, getStaticHexId } from '../core/utils.js';
 import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
 import { smartOpen } from './pdf-viewer.js';
 import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '../core/state.js';
@@ -34,7 +34,6 @@ const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 // ---------- ملفات مستثناة --------------
 const EXCLUDED_FILES = [
     'XXXXXXXXXXX.pdf'
-    // مثال لمسار كامل: 'arabic/unknown.pdf'
 ];
 
 const isExcludedFile = (path) => {
@@ -57,6 +56,7 @@ const isImageFile = (path) => {
     const ext = path.split('.').pop().toLowerCase();
     return IMAGE_EXTENSIONS.includes(ext);
 };
+
 // ---------- معرض الصور (Lightbox) ----------
 let currentImageLightbox = null;
 
@@ -157,13 +157,11 @@ export async function updateWoodInterface() {
 
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
-    // ✅ إذا فشل جلب شجرة الملفات، نعرض الزر العملاق للاعتذار وإعادة المحاولة
     if (globalFileTree.length === 0 && query === '') {
         const errorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         errorGroup.setAttribute("class", "api-error-group");
         errorGroup.style.cursor = "pointer";
 
-        // الخلفية العملاقة
         const errorRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         errorRect.setAttribute("x", "120");
         errorRect.setAttribute("y", "250");
@@ -173,8 +171,7 @@ export async function updateWoodInterface() {
         errorRect.style.fill = "#1a1a1a";
         errorRect.style.stroke = "#ff5252";
         errorRect.style.strokeWidth = "4";
-        
-        // أيقونة التحذير
+
         const warningIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
         warningIcon.setAttribute("x", "510");
         warningIcon.setAttribute("y", "550");
@@ -182,7 +179,6 @@ export async function updateWoodInterface() {
         warningIcon.style.fontSize = "80px";
         warningIcon.textContent = "⚠️";
 
-        // نص الاعتذار
         const errorText = document.createElementNS("http://www.w3.org/2000/svg", "text");
         errorText.setAttribute("x", "510");
         errorText.setAttribute("y", "650");
@@ -202,7 +198,6 @@ export async function updateWoodInterface() {
         subText.style.fontFamily = "Arial, sans-serif";
         subText.textContent = "تعذر جلب قائمة الملفات. يرجى المحاولة مرة أخرى.";
 
-        // زر إعادة المحاولة
         const refreshBtnRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         refreshBtnRect.setAttribute("x", "260");
         refreshBtnRect.setAttribute("y", "800");
@@ -230,30 +225,23 @@ export async function updateWoodInterface() {
         errorGroup.appendChild(refreshBtnRect);
         errorGroup.appendChild(refreshBtnText);
 
-        // حدث الضغط: يجلب الملفات ويحدث الواجهة دون إعادة تحميل الصفحة
         errorGroup.addEventListener('click', async (e) => {
             e.stopPropagation();
-            
-            // تغيير النص لإظهار حالة التحميل
             errorText.textContent = "⏳ جاري جلب الملفات...";
             errorText.setAttribute("fill", "#ffca28");
             subText.textContent = "يرجى الانتظار قليلاً";
             refreshBtnText.textContent = "⏳ جاري التحديث...";
 
-            // إعادة جلب الشجرة وتحديث الواجهة
             await refreshGlobalTree();
-            
-            // استدعاء الدالة من جديد لترسم الملفات (أو تظهر الخطأ مجدداً لو فشلت)
             updateWoodInterface();
         });
 
         dynamicGroup.appendChild(errorGroup);
-        return; // إيقاف باقي الكود لأننا لا نملك ملفات لنرسمها
+        return;
     }
 
     if (currentFolder === "") {
         backBtnText.textContent = "➡️ إلى الخريطة ➡️";
-        // المكدّس فاضي (مفيش حالة خالص) بس: نضمن إن فيه حالة WOOD_VIEW. من غير مسح لحالات تانية (الخريطة / المعاينة)
         if (!getCurrentNavigationState()) {
             pushNavigationState(NAV_STATE.WOOD_VIEW, { folder: "" });
         }
@@ -356,7 +344,6 @@ export async function updateWoodInterface() {
     const scrollContainerGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollContainerGroup.setAttribute("class", "scroll-container-group");
 
-    // بنشيل clipPaths الإطار وكروت الصور (imgclip-*) — الأخيرة كانت بتتراكم في <defs> مع كل إعادة رسم
     const oldClips = mainSvg.querySelectorAll('clipPath[id^="window-clip"], clipPath[id^="imgclip-"]');
     oldClips.forEach(clip => clip.remove());
 
@@ -707,7 +694,7 @@ export async function updateWoodInterface() {
                                 setCurrentFolder(item.path);
                                 updateWoodInterface();
                             } else {
-                                smartOpen(item);   // بيصفّر الزوم بنفسه (المتصفح: نافذة الفتح، التطبيق: لحظة الرجوع)
+                                smartOpen(item);
                             }
                         }
                     });
@@ -802,19 +789,26 @@ export function renderNameInput() {
     label.style.fontSize = "18px";
     label.style.fontWeight = "bold";
 
+    // ✅ الاسم الثابت (HEX ID) لحد ما المستخدم يدخل اسمه
     const currentName = localStorage.getItem('user_real_name');
-    label.textContent = currentName ? `مرحباً ${currentName} - اضغط للتعديل` : "اضغط هنا لإدخال اسمك";
+    const currentHex = getStaticHexId();
+
+    if (currentName && currentName.trim()) {
+        label.textContent = `مرحباً ${currentName} - اضغط للتعديل`;
+    } else {
+        label.textContent = `اسمك المؤقت: ${currentHex} - اضغط لإدخال اسمك`;
+    }
 
     inputGroup.appendChild(bg);
     inputGroup.appendChild(label);
     inputGroup.style.cursor = "pointer";
 
     inputGroup.onclick = () => {
-        const currentName = localStorage.getItem('user_real_name');
-        const promptMessage = currentName ?
-            `الاسم الحالي: ${currentName}\nأدخل اسم جديد أو اترك فارغاً للإلغاء:` :
-            "ما اسمك؟";
-        const name = prompt(promptMessage, currentName || "");
+        const existingName = localStorage.getItem('user_real_name');
+        const promptMessage = existingName ?
+            `الاسم الحالي: ${existingName}\nأدخل اسم جديد أو اترك فارغاً للإلغاء:` :
+            `اسمك الحالي مؤقت (${currentHex}).\nاكتب اسمك اللي عايز يظهر في المتصدرين:`;
+        const name = prompt(promptMessage, existingName || "");
         if (name !== null && name.trim()) {
             localStorage.setItem('user_real_name', name.trim());
             if (typeof trackNameChange === 'function') {
@@ -831,14 +825,14 @@ export function renderNameInput() {
 
 // ---------- تحديث رسائل الترحيب ----------
 export function updateWelcomeMessages() {
-    const displayName = getDisplayName();
+    const displayName = getDisplayName();   // بترجع HEX ID تلقائياً لو مفيش اسم
     const groupScreenH1 = document.querySelector('#group-selection-screen h1');
     if (groupScreenH1) {
         groupScreenH1.innerHTML = `مرحباً بك يا <span style="color: #ffca28;">${displayName}</span> إختر جروبك`;
     }
     const loadingH1 = document.querySelector('#loading-content h1');
     if (loadingH1 && currentGroup) {
-        loadingH1.innerHTML = `أهلاً بك يا <span style="color: #ffca28;">${displayName}</span><br>في ${REPO_NAME.toUpperCase()}`;
+        loadingH1.innerHTML = `أهلاً بك يا <span style="color: #ffca28;">${displayName}</span><br>في ${APP_TITLE}`;
     }
 }
 
