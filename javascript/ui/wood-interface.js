@@ -794,9 +794,9 @@ export function renderNameInput() {
     const currentHex = getStaticHexId();
 
     if (currentName && currentName.trim()) {
-        label.textContent = `مرحباً ${currentName} - اضغط للتعديل`;
+        label.textContent = `Welcome ${currentName} - اضغط لتعديل اسمك يا`;
     } else {
-        label.textContent = `اسمك المؤقت: ${currentHex} - اضغط لإدخال اسمك`;
+        label.textContent = `Welcome ${currentHex} - اضغط لتعديل اسمك يا`;
     }
 
     inputGroup.appendChild(bg);
@@ -816,7 +816,7 @@ export function renderNameInput() {
             }
             updateWelcomeMessages();
             updateWoodInterface();
-            alert("Welcome" + name.trim());
+            alert("Welcome " + name.trim());
         }
     };
 
