@@ -1607,3 +1607,29 @@ body.disable-hover .group-btn:hover .group-letter {
   transition: opacity 0.2s ease;
 }
 #app-toast.show { opacity: 1; }
+
+/* ==========================================
+   🔒 قفل المجموعات (Group Locks)
+   ========================================== */
+.group-btn {
+  position: relative; /* مهم جداً عشان القفل يتمركز صح */
+}
+
+.group-lock {
+  position: absolute;
+  top: 35%; /* بيتحكم في ارتفاع القفل فوق الحرف */
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 50px;
+  height: 50px;
+  color: #ffcc00; /* لون القفل */
+  opacity: 0.5; /* شبه شفاف */
+  pointer-events: none; /* عشان مايعطلش الضغط على الزرار */
+  z-index: 10;
+  filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.8));
+}
+
+/* تعتيم الحرف قليلاً عندما يكون مقفولاً */
+.group-btn.locked .group-letter {
+  opacity: 0.4;
+}
