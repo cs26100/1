@@ -23,7 +23,22 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <meta name="version" content="2026.11.15">
-
+<!-- 🔐 استيراد HEX من URL (migration من origin تاني) — يشتغل فقط لو localStorage فاضي -->
+<script>
+(function () {
+  try {
+    var urlHex = new URLSearchParams(location.search).get('hex');
+    if (urlHex && /^[0-9A-Fa-f]{8}$/.test(urlHex)) {
+      if (!localStorage.getItem('static_hex_id')) {
+        localStorage.setItem('static_hex_id', urlHex.toUpperCase());
+      }
+      var u = new URL(location.href);
+      u.searchParams.delete('hex');
+      history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
+    }
+  } catch (e) { /* التخزين مقفول */ }
+})();
+</script>
   <!-- Performance -->
   <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
   <link rel="preconnect" href="https://api.github.com" crossorigin>
@@ -448,6 +463,74 @@ document.addEventListener('visibilitychange', () => {
       });
     }
   }
+})();
+<!-- 🛡️ FALLBACK: لو الموديولات فشلت في التحميل -->
+<script>
+(function () {
+  var ready = false;
+  window.__appReady = function () { ready = true; };
+
+  setTimeout(function () {
+    if (ready) return;
+    console.error('⚠️ التطبيق الرئيسي لم يشتغل — تفعيل fallback');
+
+    // wire group buttons كـ fallback
+    document.querySelectorAll('.group-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var g = btn.getAttribute('data-group');
+        if (!g) return;
+        try {
+          localStorage.setItem('selectedGroup', g);
+          localStorage.setItem('preload_done', 'true');
+        } catch (e) {}
+        location.reload();
+      });
+    });
+
+    var banner = document.createElement('div');
+    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:999999;' +
+      'background:#c62828;color:#fff;padding:12px;text-align:center;' +
+      'font-family:Arial,sans-serif;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,0.5)';
+    banner.innerHTML = '⚠️ فشل تحميل بعض أجزاء التطبيق.' +
+      ' <button id="fallback-retry" style="margin:0 10px;padding:6px 16px;' +
+      'border:0;border-radius:6px;background:#fff;color:#c62828;font-weight:bold;cursor:pointer">' +
+      '🔄 إعادة المحاولة</button>' +
+      '<button id="fallback-hard" style="padding:6px 16px;' +
+      'border:0;border-radius:6px;background:#ffca28;color:#000;font-weight:bold;cursor:pointer">' +
+      '🗑 إعادة تعيين قوية</button>';
+    document.body.appendChild(banner);
+
+    document.getElementById('fallback-retry').addEventListener('click', function () {
+      location.reload();
+    });
+
+    document.getElementById('fallback-hard').addEventListener('click', function () {
+      if (!confirm('⚠️ ده هيمسح الكاش والبيانات المحلية (الـ HEX هيتحفظ). هل تريد الاستمرار؟')) return;
+      (async function () {
+        var hex = null;
+        try { hex = localStorage.getItem('static_hex_id'); } catch (e) {}
+
+        try {
+          if ('serviceWorker' in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }
+        } catch (e) {}
+        try {
+          if ('caches' in window) {
+            var keys = await caches.keys();
+            await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }
+        } catch (e) {}
+        try {
+          localStorage.clear();
+          if (hex) localStorage.setItem('static_hex_id', hex);
+        } catch (e) {}
+
+        location.href = location.origin + location.pathname + '?hr=' + Date.now();
+      })();
+    });
+  }, 5000);
 })();
 </script>
 </body>

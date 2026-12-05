@@ -1,20 +1,20 @@
 // =============================================
 // sw.js - Service Worker
 // =============================================
-// ✅ عند كل تحديث: غيّر رقم الإصدار في سطر CACHE_NAME بس (watch-cache.sh بيراقب السطر ده)
-const CACHE_FAMILY = 'semester-1';                  // ثابت — أي كاش بيبدأ بـ 'semester-1-' بتاعنا وبيتنضف تلقائيًا
-const CACHE_NAME = CACHE_FAMILY + '-cache-v36';
+(watch-cache.sh بيراقب السطر ده)
+const CACHE_FAMILY = 'semester-1';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v58';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
-const RAW_HOST = 'raw.githubusercontent.com';    
-const CDN_HOST = 'cdnjs.cloudflare.com';         
-const API_HOST = 'api.github.com';               
+const RAW_HOST = 'raw.githubusercontent.com';
+const CDN_HOST = 'cdnjs.cloudflare.com';
+const API_HOST = 'api.github.com';
 const WARM_HOSTS = [RAW_HOST, CDN_HOST, API_HOST];
 
-const NETWORK_TIMEOUT_MS = 600;                 
-const MAX_CONTENT_ENTRIES = 150;                 
-const MAX_CONTENT_BYTES = 80 * 1024 * 1024;      
-const TRIM_EVERY = 10;                           
+const NETWORK_TIMEOUT_MS = 600;
+const MAX_CONTENT_ENTRIES = 150;
+const MAX_CONTENT_BYTES = 80 * 1024 * 1024;
+const TRIM_EVERY = 10;
 
 const urlsToCache = [
    './',
@@ -93,7 +93,7 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 const isOurCache = (key) => key.startsWith(CACHE_FAMILY + '-');
 
 function keepAlive(event, promise) {
-    try { event.waitUntil(promise); } catch (e) { /* الحدث خلص */ }
+    try { event.waitUntil(promise); } catch (e) {}
     return promise;
 }
 
@@ -101,7 +101,7 @@ async function broadcast(message) {
     try {
         const windows = await self.clients.matchAll({ includeUncontrolled: true, type: 'window' });
         windows.forEach(client => client.postMessage(message));
-    } catch (e) { /* مفيش صفحات مفتوحة */ }
+    } catch (e) {}
 }
 
 function canCacheShell(response) {
@@ -159,7 +159,7 @@ async function saveContent(request, response) {
             putsSinceTrim = 0;
             await trimContentCache();
         }
-    } catch (e) { /* مساحة ممتلئة */ }
+    } catch (e) {}
 }
 
 let precacheRun = null;
@@ -176,10 +176,9 @@ function precacheAll() {
         await Promise.all(urlsToCache.map(async url => {
             const fileName = url.split('/').pop() || 'index.html';
             try {
-                // ✅ استخدام cache: 'reload' يتجاوز كاش المتصفح (HTTP Cache) ويجلب أحدث نسخة قسراً
                 const request = new Request(url, { cache: 'reload' });
                 const response = await fetch(request);
-                
+
                 if (response.ok) {
                     await cache.put(request, response);
                 } else {
@@ -275,7 +274,7 @@ async function cacheFirst(event) {
         return response;
     } catch (err) {
         if (request.mode === 'no-cors') {
-            try { return await fetch(request); } catch (e) { /* أوفلاين */ }
+            try { return await fetch(request); } catch (e) {}
         }
         return offlineResponse(request);
     }
@@ -318,14 +317,11 @@ self.addEventListener('fetch', event => {
     const url = new URL(request.url);
     if (url.pathname.endsWith('/sw.js')) return;
 
-    // فحص التحديثات (commits / releases) لازم ياخد الرد الحالي من الشبكة دايمًا —
-    // networkFirst كان بيرجّع نسخة قديمة من الكاش لو الشبكة أبطأ من NETWORK_TIMEOUT_MS فالتحديث الجديد ما كانش بيظهر
     if (url.hostname === API_HOST && /\/(commits|releases)\//.test(url.pathname)) return;
 
-    // ✅ Network First لملفات الـ HTML لضمان تحديثها دائماً (تجاوز الكاش)
     if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
         event.respondWith(
-            fetch(request, { cache: 'no-store' }) // نتجاوز كاش المتصفح دائماً
+            fetch(request, { cache: 'no-store' })
                 .then(response => {
                     if (canCacheShell(response)) {
                         const copy = response.clone();
@@ -333,7 +329,6 @@ self.addEventListener('fetch', event => {
                     }
                     return response;
                 })
-                // أوفلاين: النسخة المخزنة (حتى لو الرابط فيه ?v=...) ثم index.html ثم صفحة الأوفلاين
                 .catch(async () => (await caches.match(request, { ignoreSearch: true }))
                     || (await caches.match('./index.html'))
                     || offlineResponse(request))
@@ -358,6 +353,14 @@ self.addEventListener('message', event => {
         self.skipWaiting();
     }
 
+    if (data.action === 'getVersion') {
+        const m = CACHE_NAME.match(/-v(\d+)$/);
+        const version = m ? parseInt(m[1], 10) : null;
+        if (event.ports[0]) {
+            try { event.ports[0].postMessage({ version }); } catch (e) {}
+        }
+    }
+
     if (data.action === 'precache') {
         event.waitUntil(Promise.all([precacheAll(), warmUrls(data.warm)]));
     }
@@ -370,7 +373,9 @@ self.addEventListener('message', event => {
             await Promise.all(keys.filter(isOurCache).map(key => caches.delete(key)));
             console.log('✅ تم مسح كاش التطبيق');
             await broadcast({ type: 'CACHE_CLEARED' });
-            await precacheAll();
+            // ⏱️ ندي الصفحة وقت تبدأ reload قبل ما نبدأ precacheAll (تفادي race)
+            await new Promise(r => setTimeout(r, 300));
+            await precacheAll().catch(() => {});
         })());
     }
 });

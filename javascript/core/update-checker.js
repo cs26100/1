@@ -1,27 +1,20 @@
-// ============================================
+// =====================================
 // update-checker.js - زرّين التحديث أعلى صفحة الخشب
-// ============================================
-// 🌐 #update-btn  تحديث الموقع: بنقارن آخر commit على main بالمحفوظ. لو اتغير → نمسح الكاش ونعيد التحميل.
-//                 (شغال في المتصفح وجوه الـ APK، لأن الـ APK بيفتح الموقع نفسه.)
-// 📱 #app-btn     التطبيق (APK): بيعرض رقم آخر إصدار منشور في GitHub Releases دايمًا.
-//                 - في المتصفح: ضغطة واحدة = تنزيل مباشر لملف الـ APK.
-//                 - جوه التطبيق: بيقارن الإصدار المثبّت بآخر إصدار، ولو فيه أحدث الضغطة بتنزّله.
-
+// =====================================
 import { RELEASES_API_URL, RELEASES_PAGE_URL, apkDownloadUrl, GITHUB_USER, REPO_NAME } from './config.js';
 import { clearAppCaches } from './utils.js';
 import { isNativeApp, getPlugin } from '../features/sync-local.js';
 
 const API = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}`;
 const RELEASE_CACHE_KEY = 'app_release_cache';
-// حد GitHub API من غير توكن = 60 طلب/ساعة لكل IP (وشبكات الموبايل بتتشارك الـ IP) فبنخزّن آخر إصدار
 const RELEASE_TTL_MS = 30 * 60 * 1000;
-const BUTTON_TEXT_MAX_WIDTH = 360;      // عرض الزر 384 − هامش
+const BUTTON_TEXT_MAX_WIDTH = 360;
+const CACHE_NAME_RE = /^semester-1-cache-v(\d+)$/;
 
 const lsGet = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
-const lsSet = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* التخزين مقفول */ } };
-const lsRemove = (key) => { try { localStorage.removeItem(key); } catch (e) { /* التخزين مقفول */ } };
+const lsSet = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
+const lsRemove = (key) => { try { localStorage.removeItem(key); } catch (e) {} };
 
-// ---------- نص الزر (سطر واحد، ويصغّر الخط لو طويل) ----------
 function fitText(el, maxWidth) {
     el.style.fontSize = '';
     try {
@@ -30,14 +23,13 @@ function fitText(el, maxWidth) {
             size -= 2;
             el.style.fontSize = size + 'px';
         }
-    } catch (e) { /* العنصر مش معروض */ }
+    } catch (e) {}
 }
 
 function createLabel(textId) {
     let base = null;
     let timer = null;
     const label = {
-        // نص مؤقت (بيرجع للنص الأساسي بعد autoClearMs لو اتحدد)
         set(text, autoClearMs = 0) {
             const el = document.getElementById(textId);
             if (!el) return;
@@ -47,7 +39,6 @@ function createLabel(textId) {
             fitText(el, BUTTON_TEXT_MAX_WIDTH);
             if (autoClearMs) timer = setTimeout(() => label.reset(), autoClearMs);
         },
-        // النص الأساسي الجديد (اللي بيرجع له الزر)
         setBase(text) { base = text; label.set(text); },
         reset() { if (base !== null) label.set(base); }
     };
@@ -57,12 +48,15 @@ function createLabel(textId) {
 const siteLabel = createLabel('update-btn-text');
 const appLabel = createLabel('app-btn-text');
 
-// GitHub API مع مهلة 10 ثواني. 404 → null (مثلاً مفيش Releases لسه)
 async function githubJson(url) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-        const res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/vnd.github.v3+json' }, signal: ctrl.signal });
+        const res = await fetch(url, {
+            cache: 'no-store',
+            headers: { Accept: 'application/vnd.github.v3+json' },
+            signal: ctrl.signal
+        });
         if (res.status === 404) return null;
         if (!res.ok) throw new Error(`GitHub API ${res.status}`);
         return await res.json();
@@ -71,7 +65,60 @@ async function githubJson(url) {
     }
 }
 
-// "v1.2.10" → [1, 2, 10]
+// ============================================
+// 🗂️ قراءة رقم الكاش: من SW أولاً، ثم CacheStorage
+// ============================================
+async function getCurrentCacheVersion() {
+    // 1) اسأل الـ SW (أدق لو أكتر من cache أو cache API مش متاح)
+    try {
+        if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg && reg.active) {
+                const v = await new Promise(resolve => {
+                    const ch = new MessageChannel();
+                    let done = false;
+                    const finish = (val) => { if (!done) { done = true; resolve(val); } };
+                    ch.port1.onmessage = e => finish(e.data && e.data.version);
+                    setTimeout(() => finish(null), 1000);
+                    try {
+                        reg.active.postMessage({ action: 'getVersion' }, [ch.port2]);
+                    } catch (e) {
+                        finish(null);
+                    }
+                });
+                if (v !== null && v !== undefined) return v;
+            }
+        }
+    } catch (e) {}
+
+    // 2) fallback: اقرا من CacheStorage
+    try {
+        if (!('caches' in window)) return null;
+        const keys = await caches.keys();
+        let max = 0;
+        for (const key of keys) {
+            const m = key.match(CACHE_NAME_RE);
+            if (m) {
+                const v = parseInt(m[1], 10);
+                if (v > max) max = v;
+            }
+        }
+        return max > 0 ? max : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+function siteBaseText(version) {
+    return version ? `🌐 تحديث الموقع (v${version})` : '🌐 تحديث الموقع';
+}
+
+async function refreshSiteButton() {
+    const version = await getCurrentCacheVersion();
+    siteLabel.setBase(siteBaseText(version));
+    return version;
+}
+
 const versionParts = (v) => String(v || '').replace(/^[^\d]*/, '').split('.').map(n => parseInt(n, 10) || 0);
 const tagLabel = (v) => 'v' + String(v || '').replace(/^[^\d]*/, '');
 
@@ -90,7 +137,6 @@ export function isNewerVersion(latest, current) {
 // ============================================
 let siteBusy = false;
 
-// بترجع true لو لقت تحديث وبدأت إعادة التحميل
 async function checkWebUpdate() {
     const data = await githubJson(`${API}/commits/main`);
     if (!data || !data.sha) throw new Error('مفيش commit في الرد');
@@ -99,26 +145,37 @@ async function checkWebUpdate() {
     const last = lsGet('last_commit_sha');
     lsSet('last_update_check', String(Date.now()));
 
-    if (!last || last === latest) {
+    // ✨ أول مرة على الـ origin ده — نسجّل الـ SHA بدون reload
+    if (!last) {
         lsSet('last_commit_sha', latest);
         return false;
     }
+    if (last === latest) {
+        return false;
+    }
 
-    siteLabel.set('🆕 تحديث جديد...');
+    // فيه تحديث → امسح الكاش + reload
+    siteLabel.set('🆕 جاري التحديث...');
     await clearAppCaches();
     lsSet('last_commit_sha', latest);
     lsRemove('preload_done');
-    window.location.reload();
+    // استنى شوية قبل reload (عشان الـ DOM يستقر)
+    setTimeout(() => window.location.reload(), 150);
     return true;
 }
 
 export async function checkForUpdates() {
     if (siteBusy) return;
     siteBusy = true;
+
+    await refreshSiteButton();
+
     siteLabel.set('⏳ جاري التحقق...');
     try {
-        if (await checkWebUpdate()) return;          // الصفحة بتتعمل reload
-        siteLabel.set('✅ الموقع محدّث', 6000);
+        if (await checkWebUpdate()) return;
+
+        const version = await getCurrentCacheVersion();
+        siteLabel.set(version ? `✅ محدّث (v${version})` : '✅ الموقع محدّث', 6000);
     } catch (err) {
         console.error('❌ خطأ أثناء التحقق من تحديث الموقع:', err);
         siteLabel.set('⚠️ تعذر التحقق', 6000);
@@ -142,7 +199,6 @@ function readReleaseCache() {
     }
 }
 
-// بترجع { tag, url, notes, savedAt } أو null لو مفيش Release منشور
 async function fetchLatestRelease() {
     const release = await githubJson(RELEASES_API_URL);
     if (!release || !release.tag_name) return null;
@@ -165,7 +221,7 @@ async function getLatestRelease(force = false) {
         return fresh;
     } catch (err) {
         console.warn('⚠️ تعذر جلب آخر إصدار للتطبيق:', err);
-        return cached;                               // أوفلاين / تخطّينا حد الـ API: نعرض آخر إصدار معروف
+        return cached;
     }
 }
 
@@ -198,7 +254,6 @@ function renderAppButton() {
     return hasUpdate;
 }
 
-// تنزيل مباشر لملف الـ APK: جوه التطبيق من خلال متصفح النظام، وفي المتصفح من خلال تبويب جديد
 async function openDownload(url) {
     if (appState.native) {
         const Browser = getPlugin('Browser');
@@ -215,11 +270,12 @@ async function openDownload(url) {
     a.remove();
 }
 
-// بيتنادى مرة واحدة عند فتح الموقع: يعرض آخر إصدار معروف فورًا (من الكاش) وبعدين يحدّثه
 export async function initUpdateButtons() {
     appState.native = isNativeApp();
     appState.release = readReleaseCache();
     renderAppButton();
+
+    refreshSiteButton().catch(() => {});
 
     const [installed, release] = await Promise.all([
         appState.native ? getInstalledVersion() : null,
@@ -234,18 +290,16 @@ export async function onAppButtonClick() {
     if (appBusy) return;
     appBusy = true;
     try {
-        // المتصفح: الرابط معروف → تنزيل مباشر من غير انتظار (وبنحدّث الرقم في الخلفية)
         if (!appState.native) {
             if (appState.release) {
                 await openDownload(appState.release.url);
                 getLatestRelease(true).then(release => { appState.release = release; renderAppButton(); });
             } else {
-                await openDownload(RELEASES_PAGE_URL);          // الـ API مش متاح: صفحة الـ Releases
+                await openDownload(RELEASES_PAGE_URL);
             }
             return;
         }
 
-        // التطبيق: نتحقق الأول، ولو فيه إصدار أحدث ننزّله
         appLabel.set('⏳ جاري التحقق...');
         const release = await getLatestRelease(true);
         appState.release = release;

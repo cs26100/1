@@ -9,15 +9,30 @@ import { thumbIndex } from './state.js';
 // 1. توليد كود HEX فريد بناءً على الجهاز والوقت
 // ------------------------------
 export function getStaticHexId() {
+    // [مهم] استيراد HEX من الـ URL — يشتغل فقط لو localStorage فاضي.
+    // مفيد لو حصل migration من origin تاني (يتم تمرير ?hex=XXXX).
+    try {
+        const urlHex = new URLSearchParams(location.search).get('hex');
+        if (urlHex && /^[0-9A-Fa-f]{8}$/.test(urlHex)) {
+            if (!localStorage.getItem('static_hex_id')) {
+                localStorage.setItem('static_hex_id', urlHex.toUpperCase());
+            }
+            // نشيل الـ param من الـ URL (من غير reload)
+            const u = new URL(location.href);
+            u.searchParams.delete('hex');
+            history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
+        }
+    } catch (e) { /* التخزين مقفول أو URLSearchParams مش موجود */ }
+
     let hex = localStorage.getItem('static_hex_id');
     if (!hex) {
         const deviceInfo = [
-            Date.now().toString(),                   // التاريخ والوقت
-            navigator.userAgent,                     // المتصفح ونظام التشغيل
-            screen.width + 'x' + screen.height,      // دقة الشاشة
-            window.devicePixelRatio,                 // كثافة البكسل
-            navigator.language,                      // اللغة
-            Math.random().toString(36).substring(2, 8) // عامل عشوائي
+            Date.now().toString(),
+            navigator.userAgent,
+            screen.width + 'x' + screen.height,
+            window.devicePixelRatio,
+            navigator.language,
+            Math.random().toString(36).substring(2, 8)
         ].join('|');
 
         let hash = 5381;
@@ -47,11 +62,8 @@ export function normalizeArabic(text) {
         .trim();
 }
 
-// الـ RegExp بتتبني مرة واحدة هنا (كانت بتتبني — مع الـ escape بتاعها — في كل استدعاء، وautoTranslate
-// بتتنادى لكل ملف × كل مجلد × كل حرف بحث). replace مع regex عليه g بيصفّر lastIndex لوحده فالمشاركة آمنة.
 const translationRules = Object.entries(translationMap).map(([en, ar]) => {
     const escaped = en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // المفاتيح القصيرة (IS / bio) لازم تكون كلمة كاملة، وإلا بتتطابق جوّه أي كلمة فيها "is"
     const pattern = /^[a-z]{1,3}$/i.test(en) ? `(?<![a-z])${escaped}(?![a-z])` : escaped;
     return [new RegExp(pattern, 'gi'), ar];
 });
@@ -74,12 +86,11 @@ export function autoTranslate(filename) {
         .replace(/_/g, ' ')
         .trim();
 
-    if (translateCache.size > 20000) translateCache.clear();   // حد أمان بس — الأسماء محدودة بعدد ملفات الريبو
+    if (translateCache.size > 20000) translateCache.clear();
     translateCache.set(filename, arabic);
     return arabic;
 }
 
-// تهريب نص قبل ما يدخل innerHTML (أسماء من مستخدمين / بيانات خارجية)
 export function escapeHTML(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -216,15 +227,13 @@ export const hasShownError = (url) => _shownErrors.has(url);
 // ------------------------------
 let currentSvgZoom = 1;
 
-// تفعيل الزوم بعجلة الماوس (بكرة الماوس)
 export function setupMouseWheelZoom() {
     const container = document.getElementById('scroll-container');
     const svg = document.getElementById('main-svg');
     if (!container || !svg) return;
 
     container.addEventListener('wheel', (e) => {
-        e.preventDefault(); 
-        
+        e.preventDefault();
         const delta = e.deltaY > 0 ? -0.1 : 0.1;
         currentSvgZoom = Math.max(0.5, Math.min(4, currentSvgZoom + delta));
 
@@ -234,71 +243,85 @@ export function setupMouseWheelZoom() {
     }, { passive: false });
 }
 
-// تصفير الزوم فقط (بدون التأثير على شريط التنقل أو مكان التمرير)
 export function resetSvgZoom() {
     currentSvgZoom = 1;
     const svg = document.getElementById('main-svg');
-    
     if (svg) {
         svg.style.transition = 'none';
-        svg.style.height = ''; 
-        // ✅ تم إزالة أمر إرجاع شريط التنقل (scrollLeft = 0) ليبقى المستخدم في مكانه
+        svg.style.height = '';
     }
 }
 
-// ---------- تصفير الزوم بالأصابع ----------
-// الـ viewport العادي (الزوم شغال لحد 5x) — لازم يطابق الـ meta اللي في index.html
 const VIEWPORT_ZOOMABLE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes';
+const VIEWPORT_NUDGE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.01, user-scalable=yes';
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
-const LOCK_MIN_MS = 60;           // قفل أحدث من كده بيخلّص بتاعه لوحده، والعلاج التلقائي ما يلمسوش
-const PENDING_RESET_MS = 1500;    // تصفير مؤجّل: لو الصفحة لسه ظاهرة بعد المدة دي نصفّر عادي
+const LOCK_MIN_MS = 60;
+const ZOOMED_MIN_SCALE = 1.01;
+const RETURN_DEBOUNCE_MS = 250;
 
 let zoomLockedAt = 0;
 let zoomUnlockTimer = null;
-let zoomResetPending = false;
-let zoomPendingTimer = null;
+let zoomNudgeTimer = null;
+let lastReturnAt = -Infinity;
 
 const viewportMeta = () => document.querySelector('meta[name=viewport]');
 
-// فك القفل: الزوم بالأصابع شغال تاني
 export function unlockBrowserZoom() {
     clearTimeout(zoomUnlockTimer);
-    zoomUnlockTimer = null;
+    clearTimeout(zoomNudgeTimer);
+    zoomUnlockTimer = zoomNudgeTimer = null;
     const viewport = viewportMeta();
     if (viewport && viewport.content !== VIEWPORT_ZOOMABLE) viewport.content = VIEWPORT_ZOOMABLE;
 }
 
-// تصفير زوم المتصفح (للموبايل - Pinch Zoom): قفل لحظي (الزوم بيرجع 1x) ثم فك
+export function isPageZoomed() {
+    const vv = window.visualViewport;
+    return !vv || typeof vv.scale !== 'number' || vv.scale > ZOOMED_MIN_SCALE;
+}
+
 export function resetBrowserZoom() {
     const viewport = viewportMeta();
     if (!viewport) return;
-    zoomResetPending = false;
-    // الصفحة مخفية (المستخدم في برنامج تاني): ما نقفلش الـ viewport وهي مخفية، نصفّر أول ما يرجع
-    if (document.hidden) { zoomResetPending = true; return; }
-
+    clearTimeout(zoomNudgeTimer);
     viewport.content = VIEWPORT_LOCKED;
     zoomLockedAt = performance.now();
 
-    // الفك بعد فريم واحد. ومعاه مؤقّت احتياطي: requestAnimationFrame بيقف لو الصفحة اتخفت قبل الفريم
-    // (فتح ملف في برنامج تاني بيحصل فورًا) وكان الزوم بيفضل مقفول لحد ما التطبيق يتقفل
     clearTimeout(zoomUnlockTimer);
     requestAnimationFrame(unlockBrowserZoom);
     zoomUnlockTimer = setTimeout(unlockBrowserZoom, 120);
 }
 
-// تصفير مؤجّل للفتح في برنامج تاني (التطبيق): بدل ما نقفل الـ viewport والصفحة بتتخفى، نصفّر لحظة الرجوع
-export function resetBrowserZoomOnReturn() {
-    zoomResetPending = true;
-    clearTimeout(zoomPendingTimer);
-    zoomPendingTimer = setTimeout(flushPendingZoomReset, PENDING_RESET_MS);
+function waitFrames(frames, maxMs) {
+    return new Promise((resolve) => {
+        let left = frames;
+        let timer = null;
+        const finish = () => { clearTimeout(timer); resolve(); };
+        timer = setTimeout(finish, maxMs);
+        const step = () => { if (--left <= 0) finish(); else requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+    });
 }
 
-function flushPendingZoomReset() {
-    clearTimeout(zoomPendingTimer);
-    if (zoomResetPending && !document.hidden) resetBrowserZoom();
+export async function resetBrowserZoomForOpen() {
+    const viewport = viewportMeta();
+    if (!viewport || !isPageZoomed()) return false;
+    try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            clearTimeout(zoomUnlockTimer);
+            clearTimeout(zoomNudgeTimer);
+            viewport.content = VIEWPORT_LOCKED;
+            zoomLockedAt = performance.now();
+            await waitFrames(2, 100);
+            unlockBrowserZoom();
+            await waitFrames(2, 100);
+            if (!isPageZoomed()) break;
+        }
+    } finally {
+        unlockBrowserZoom();
+    }
+    return true;
 }
 
-// قفل فضل لأي سبب (الفك ضاع) ← نفكّه. القفل الطازة بنسيبه لحد ما يخلّص بتاعه
 function unlockIfStuck() {
     const viewport = viewportMeta();
     if (!viewport || viewport.content !== VIEWPORT_LOCKED) return;
@@ -306,18 +329,31 @@ function unlockIfStuck() {
     unlockBrowserZoom();
 }
 
-// علاج تلقائي: أول ما المستخدم يرجع للتطبيق/الصفحة أو يلمس الشاشة
-function onBackVisible() {
-    if (document.hidden) return;
-    unlockIfStuck();
-    flushPendingZoomReset();
+function nudgeZoomLimits() {
+    const viewport = viewportMeta();
+    if (!viewport || viewport.content === VIEWPORT_LOCKED) return;
+    clearTimeout(zoomNudgeTimer);
+    viewport.content = VIEWPORT_NUDGE;
+    zoomNudgeTimer = setTimeout(unlockBrowserZoom, 100);
 }
-document.addEventListener('visibilitychange', onBackVisible);
-document.addEventListener('resume', onBackVisible);          // Capacitor
-window.addEventListener('pageshow', onBackVisible);
+
+export function restoreZoomAfterReturn() {
+    const now = performance.now();
+    if (now - lastReturnAt < RETURN_DEBOUNCE_MS) return;
+    lastReturnAt = now;
+    unlockIfStuck();
+    nudgeZoomLimits();
+    setTimeout(nudgeZoomLimits, 700);
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') restoreZoomAfterReturn();
+});
+document.addEventListener('resume', restoreZoomAfterReturn);
+window.addEventListener('focus', restoreZoomAfterReturn);
+window.addEventListener('pageshow', (e) => { if (e.persisted) restoreZoomAfterReturn(); });
 window.addEventListener('touchstart', unlockIfStuck, { capture: true, passive: true });
 
-// العنصر معروض فعلًا؟ (بيقرا الـ CSS الفعلي مش الـ style المباشر بس)
 export function isShown(el) {
     if (!el) return false;
     const cs = getComputedStyle(el);
@@ -336,8 +372,6 @@ export function getThumbUrl(path) {
     return `${RAW_CONTENT_BASE}${encoded}?v=${sha.slice(0, 8)}`;
 }
 
-// رابط الملف على raw.githubusercontent: بيشيل "./" ويرمّز كل جزء من المسار
-// (مسافة / # / % / ? في اسم الملف كانت بتكسر الرابط في المعاينة وفتح Drive)
 export function rawFileUrl(path) {
     const clean = String(path || '').trim();
     if (/^https?:\/\//i.test(clean)) return clean;
@@ -345,25 +379,83 @@ export function rawFileUrl(path) {
 }
 
 // ------------------------------
-// 11. مسح الكاش — من خلال الـ Service Worker فقط
+// 11. مسح الكاش — مع fallback قوي
 // ------------------------------
-export async function clearAppCaches(timeoutMs = 3000) {
-    if (!('serviceWorker' in navigator)) return false;
+async function hardClearCaches() {
+    try {
+        if (!('caches' in window)) return;
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
+    } catch (e) { /* قفل */ }
+}
+
+export async function clearAppCaches(timeoutMs = 4000) {
+    if (!('serviceWorker' in navigator)) {
+        await hardClearCaches();
+        return true;
+    }
+
     const registration = await navigator.serviceWorker.getRegistration();
     const worker = registration && (registration.active || registration.waiting || registration.installing);
-    if (!worker) return false; 
 
-    return new Promise(resolve => {
-        const finish = (ok) => {
+    // لا يوجد worker → امسح مباشرة + ألغِ أي registration ميت
+    if (!worker) {
+        await hardClearCaches();
+        if (registration) {
+            try { await registration.unregister(); } catch (e) {}
+        }
+        return true;
+    }
+
+    // جرّب SW، وإذا ما ردّش → hard fallback
+    const swOk = await new Promise(resolve => {
+        const finish = ok => {
             clearTimeout(timer);
             navigator.serviceWorker.removeEventListener('message', onMessage);
             resolve(ok);
         };
-        const onMessage = (event) => {
-            if (event.data && event.data.type === 'CACHE_CLEARED') finish(true);
+        const onMessage = e => {
+            if (e.data && e.data.type === 'CACHE_CLEARED') finish(true);
         };
         const timer = setTimeout(() => finish(false), timeoutMs);
         navigator.serviceWorker.addEventListener('message', onMessage);
-        worker.postMessage({ action: 'clearCache' });
+        try {
+            worker.postMessage({ action: 'clearCache' });
+        } catch (e) {
+            finish(false);
+        }
     });
+
+    if (!swOk) {
+        console.warn('⚠️ SW لم يستجب — مسح مباشر + unregister');
+        await hardClearCaches();
+        if (registration) {
+            try { await registration.unregister(); } catch (e) {}
+        }
+    }
+    return swOk;
+}
+
+// إعادة تعيين قوية (آخر حل): بتحفظ HEX قبل المسح
+export async function hardResetApp() {
+    const savedHex = (() => {
+        try { return localStorage.getItem('static_hex_id'); } catch (e) { return null; }
+    })();
+
+    try {
+        if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+        }
+    } catch (e) {}
+
+    await hardClearCaches();
+
+    try {
+        localStorage.clear();
+        sessionStorage.clear();
+        if (savedHex) localStorage.setItem('static_hex_id', savedHex);
+    } catch (e) {}
+
+    location.href = location.origin + location.pathname + '?hr=' + Date.now();
 }
