@@ -1,9 +1,9 @@
 // =============================================
 // sw.js - Service Worker
 // =============================================
-(watch-cache.sh بيراقب السطر ده)
+// (watch-cache.sh بيراقب السطر ده)
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v61';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v59';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -15,6 +15,7 @@ const NETWORK_TIMEOUT_MS = 600;
 const MAX_CONTENT_ENTRIES = 150;
 const MAX_CONTENT_BYTES = 80 * 1024 * 1024;
 const TRIM_EVERY = 10;
+const CLEAR_PRECACHE_CAP_MS = 8000;
 
 const urlsToCache = [
    './',
@@ -47,48 +48,7 @@ const urlsToCache = [
 ];
 
 const OFFLINE_HTML = `<!DOCTYPE html>
-                        <html dir="rtl" lang="ar">
-                        <head>
-                            <meta charset="UTF-8">
-                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                            <title>وضع Offline</title>
-                            <style>
-                                body {
-                                    font-family: Arial, sans-serif;
-                                    display: flex;
-                                    align-items: center;
-                                    justify-content: center;
-                                    height: 100vh;
-                                    margin: 0;
-                                    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-                                    color: white;
-                                    text-align: center;
-                                }
-                                .container { max-width: 500px; padding: 40px; }
-                                h1 { font-size: 48px; margin: 0; }
-                                p { font-size: 18px; margin: 20px 0; }
-                                button {
-                                    background: white;
-                                    color: #667eea;
-                                    border: none;
-                                    padding: 15px 30px;
-                                    font-size: 16px;
-                                    border-radius: 8px;
-                                    cursor: pointer;
-                                    margin-top: 20px;
-                                }
-                                button:hover { background: #f0f0f0; }
-                            </style>
-                        </head>
-                        <body>
-                            <div class="container">
-                                <h1>🔌 وضع Offline</h1>
-                                <p>لا يوجد اتصال بالإنترنت</p>
-                                <p>تأكد من اتصالك بالشبكة ثم حاول مرة أخرى</p>
-                                <button onclick="location.reload()">🔄 إعادة المحاولة</button>
-                            </div>
-                        </body>
-                        </html>`;
+<html dir="rtl" lang="ar"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>وضع Offline</title><style>body{font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;text-align:center}.container{max-width:500px;padding:40px}h1{font-size:48px;margin:0}p{font-size:18px;margin:20px 0}button{background:white;color:#667eea;border:none;padding:15px 30px;font-size:16px;border-radius:8px;cursor:pointer;margin-top:20px}button:hover{background:#f0f0f0}</style></head><body><div class="container"><h1>🔌 وضع Offline</h1><p>لا يوجد اتصال بالإنترنت</p><p>تأكد من اتصالك بالشبكة ثم حاول مرة أخرى</p><button onclick="location.reload()">🔄 إعادة المحاولة</button></div></body></html>`;
 
 const isOurCache = (key) => key.startsWith(CACHE_FAMILY + '-');
 
@@ -178,12 +138,8 @@ function precacheAll() {
             try {
                 const request = new Request(url, { cache: 'reload' });
                 const response = await fetch(request);
-
-                if (response.ok) {
-                    await cache.put(request, response);
-                } else {
-                    failed.push(url);
-                }
+                if (response.ok) await cache.put(request, response);
+                else failed.push(url);
             } catch (err) {
                 failed.push(url);
                 console.warn(`⚠️ فشل تخزين: ${url}`);
@@ -349,35 +305,40 @@ self.addEventListener('message', event => {
     const data = event.data || {};
 
     if (data.action === 'skipWaiting') {
-        console.log('⏭️ تخطي الانتظار وتفعيل SW الجديد');
+        console.log('⏭️ تخطي الانتظار');
         self.skipWaiting();
-    }
-
-    if (data.action === 'getVersion') {
-        const m = CACHE_NAME.match(/-v(\d+)$/);
-        const version = m ? parseInt(m[1], 10) : null;
-        if (event.ports[0]) {
-            try { event.ports[0].postMessage({ version }); } catch (e) {}
-        }
     }
 
     if (data.action === 'precache') {
         event.waitUntil(Promise.all([precacheAll(), warmUrls(data.warm)]));
     }
 
+    if (data.action === 'getVersion') {
+        const m = CACHE_NAME.match(/-v(\d+)$/);
+        const version = m ? parseInt(m[1], 10) : null;
+        if (event.ports[0]) event.ports[0].postMessage({ version });
+    }
+
     if (data.action === 'clearCache') {
         console.log('🗑️ طلب مسح الكاش');
         event.waitUntil((async () => {
-            if (precacheRun) await precacheRun.catch(() => {});
-            const keys = await caches.keys();
-            await Promise.all(keys.filter(isOurCache).map(key => caches.delete(key)));
-            console.log('✅ تم مسح كاش التطبيق');
-            await broadcast({ type: 'CACHE_CLEARED' });
-            // ⏱️ ندي الصفحة وقت تبدأ reload قبل ما نبدأ precacheAll (تفادي race)
-            await new Promise(r => setTimeout(r, 300));
-            await precacheAll().catch(() => {});
+            try {
+                if (precacheRun) await precacheRun.catch(() => {});
+                const keys = await caches.keys();
+                await Promise.all(keys.filter(isOurCache).map(key => caches.delete(key)));
+                console.log('✅ تم مسح الكاش — بدء precache');
+                await Promise.race([
+                    precacheAll().catch(() => {}),
+                    new Promise(r => setTimeout(r, CLEAR_PRECACHE_CAP_MS))
+                ]);
+            } catch (e) {
+                console.warn('⚠️ خطأ في clearCache:', e);
+            } finally {
+                await broadcast({ type: 'CACHE_CLEARED' });
+                console.log('📢 تم إبلاغ العملاء بـ CACHE_CLEARED');
+            }
         })());
     }
 });
 
-console.log(`%c✅ Service Worker v3.0 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
+console.log(`%c✅ Service Worker v3.1 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
