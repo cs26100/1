@@ -8,15 +8,6 @@ import { initPDFViewer } from './javascript/ui/pdf-viewer.js';
 import { initializeGroup } from './javascript/core/group-loader.js';
 import { resetBrowserZoom, setupMouseWheelZoom } from './javascript/core/utils.js';
 
-// error handler للموارد اللي فشلت في التحميل
-window.addEventListener('error', (e) => {
-    const t = e.target;
-    if (!t || t === window) return;
-    if (t.tagName === 'SCRIPT' || t.tagName === 'LINK') {
-        console.error('❌ فشل تحميل مورد:', t.src || t.href);
-    }
-}, true);
-
 // زرّين التحديث أعلى صفحة الخشب: 🌐 الموقع + 📱 التطبيق (APK)
 const loadUpdater = () => import('./javascript/core/update-checker.js');
 document.getElementById('update-btn')?.addEventListener('click', () => {
@@ -26,35 +17,69 @@ document.getElementById('app-btn')?.addEventListener('click', () => {
     loadUpdater().then(({ onAppButtonClick }) => onAppButtonClick());
 });
 
-// تحميل آخر مجموعة — آمن مع try/catch و rollback
+// ---------- توست سريع ----------
+function showToast(text, ms = 5000) {
+    let el = document.getElementById('app-toast');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'app-toast';
+        document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    if (ms) showToast._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ---------- ضمان وصول أزرار المجموعات حتى لو initWoodUI فشلت ----------
+function ensureGroupButtonsWired() {
+    document.querySelectorAll('.group-btn').forEach(btn => {
+        if (btn.dataset.wired === '1') return;
+        btn.dataset.wired = '1';
+        btn.addEventListener('click', () => {
+            const group = btn.getAttribute('data-group');
+            if (!group) return;
+            console.log('👆 اختيار مجموعة (fallback):', group);
+            import('./javascript/core/group-loader.js')
+                .then(m => m.initializeGroup(group))
+                .catch(err => {
+                    console.error('❌ initializeGroup:', err);
+                    showToast('⚠️ فشل تحميل المجموعة — حاول مرة تانية');
+                });
+        });
+    });
+}
+
+// ---------- استرجاع ذكي: لو التحميل التلقائي فشل، ارجع لشاشة الاختيار ----------
 async function autoLoadLastGroup() {
     const preloadDone = localStorage.getItem('preload_done');
-    
     if (!preloadDone) {
         console.log('⏭️ أول زيارة - تخطي التحميل التلقائي');
+        ensureGroupButtonsWired();
         return;
     }
-    
+
     const savedGroup = localStorage.getItem('selectedGroup');
     if (!savedGroup || !/^[A-F]$/.test(savedGroup)) {
         console.log('📋 لا يوجد جروب محفوظ - عرض شاشة الاختيار');
+        ensureGroupButtonsWired();
         return;
     }
-    
+
+    console.log(`🚀 تحميل آخر جروب تلقائياً: ${savedGroup}`);
+    const groupSelectionScreen = document.getElementById('group-selection-screen');
+    if (groupSelectionScreen) groupSelectionScreen.style.display = 'none';
+
     try {
-        console.log(`🚀 تحميل آخر جروب تلقائياً: ${savedGroup}`);
-        const groupSelectionScreen = document.getElementById('group-selection-screen');
-        if (groupSelectionScreen) {
-            groupSelectionScreen.style.display = 'none';
-        }
         await initializeGroup(savedGroup);
     } catch (err) {
-        console.error('❌ فشل autoLoadLastGroup:', err);
-        // rollback: أظهر شاشة الاختيار تاني
-        const groupSelectionScreen = document.getElementById('group-selection-screen');
+        console.error('❌ فشل التحميل التلقائي:', err);
         if (groupSelectionScreen) {
+            groupSelectionScreen.classList.remove('hidden');
             groupSelectionScreen.style.display = 'flex';
         }
+        ensureGroupButtonsWired();
+        showToast('⚠️ تعذر تحميل المجموعة المحفوظة — اختر مجموعة يدوياً', 8000);
     }
 }
 
@@ -71,7 +96,7 @@ function observeZIndexChanges() {
             cs.opacity !== '0'
         );
     };
-    
+
     const observer = new MutationObserver((mutations) => {
         for (const mutation of mutations) {
             const target = mutation.target;
@@ -100,17 +125,30 @@ function observeZIndexChanges() {
             }
         }
     });
-    
+
     observer.observe(document.body, {
         attributes: true,
         attributeFilter: ['style', 'class'],
         childList: true,
         subtree: true
     });
-    console.log('✅ مراقبة z-index وظهور/اختفاء الشاشات مفعّلة');
+    console.log('✅ مراقبة z-index مفعّلة');
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function schedulePeriodicSwUpdate() {
+    if (!('serviceWorker' in navigator)) return;
+    const tick = () => {
+        navigator.serviceWorker.getRegistration()
+            .then(r => r && r.update())
+            .catch(() => {});
+    };
+    setInterval(tick, 60 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) tick();
+    });
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
     const hoverSwitch = document.getElementById('js-toggle');
     if (hoverSwitch) {
         const savedHoverState = localStorage.getItem('disable_hover');
@@ -118,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
             hoverSwitch.checked = false;
             document.body.classList.add('disable-hover');
         }
-        
+
         hoverSwitch.addEventListener('change', (e) => {
             if (e.target.checked) {
                 document.body.classList.remove('disable-hover');
@@ -128,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.body.classList.add('disable-hover');
                 localStorage.setItem('disable_hover', 'true');
                 console.log('🚫 تم إيقاف الـ Hover');
-                
+
                 import('./javascript/features/svg-processor.js')
                     .then(({ cleanupHover }) => {
                         if (typeof cleanupHover === 'function') cleanupHover();
@@ -137,30 +175,35 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-    
+
     const preloadDone = localStorage.getItem('preload_done');
-    
+
     if (!preloadDone) {
         document.getElementById('preload-screen')?.classList.remove('hidden');
         import('./javascript/features/preload-game.js')
             .then(({ initPreloadSystem }) => initPreloadSystem())
             .catch(err => console.error('❌ فشل تحميل شاشة الـ preload:', err));
     } else {
-        // autoLoadLastGroup async — ما بنمنعش تنفيذ باقي الكود، بس بنمسك أخطاءه
-        autoLoadLastGroup().catch(err => console.error('❌ autoLoadLastGroup:', err));
-        setupBackButton();
-        preventInteractionWhenHidden();
-        initWoodUI();
-        initPDFViewer();
-        observeZIndexChanges();
-        updateWelcomeMessages();
-        
+        try { setupBackButton(); } catch (e) { console.error('setupBackButton:', e); }
+        try { preventInteractionWhenHidden(); } catch (e) { console.error('preventInteractionWhenHidden:', e); }
+
+        try { initWoodUI(); } catch (e) {
+            console.error('initWoodUI:', e);
+            ensureGroupButtonsWired();
+        }
+
+        try { initPDFViewer(); } catch (e) { console.error('initPDFViewer:', e); }
+        try { observeZIndexChanges(); } catch (e) {}
+        try { updateWelcomeMessages(); } catch (e) {}
+
         loadUpdater()
             .then(({ initUpdateButtons }) => initUpdateButtons())
             .catch(err => console.warn('⚠️ تعذر تهيئة أزرار التحديث:', err));
-        
-        setupMouseWheelZoom();
-        
+
+        try { setupMouseWheelZoom(); } catch (e) {}
+
+        await autoLoadLastGroup();
+
         document.addEventListener('contextmenu', (e) => {
             const target = e.target;
             if (target.tagName === 'image' ||
@@ -172,21 +215,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 return false;
             }
         });
+
+        schedulePeriodicSwUpdate();
     }
-    
-    // تحديث دوري للـ SW (كل ساعة) — الأجهزة ما تفضلش على كاش قديم
-    setInterval(() => {
-        if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-            navigator.serviceWorker.getRegistration()
-                .then(r => r && r.update())
-                .catch(() => {});
-        }
-    }, 60 * 60 * 1000);
-    
-    // إشارة "التطبيق اشتغل" — بتستخدمها fallback الـ inline في index.html
-    if (typeof window.__appReady === 'function') {
-        try { window.__appReady(); } catch (e) {}
-    }
-    
-    console.log('✅ script.js تم تحميله بالكامل - جميع الوحدات جاهزة');
+
+    window.__appBooted = true;
+    console.log('✅ script.js تم تحميله بالكامل');
 });
