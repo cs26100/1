@@ -1,4 +1,12 @@
 export const WEEK_SPACING = 1024;
+export const GROUP_ACCESS = {
+A: ['4F023D01'],
+B: ['4F023D01', '12345678'],
+C: ['4F023D01'],
+D: ['4F023D01'],
+E: ['4F023D01'],
+F: ['3CAB26ED'],
+};
 export const GROUP_DATA = {
 F:{maps:[1],template:{
 sat:{transform:'translate(0,277)',
