@@ -211,42 +211,12 @@ const UserTracker = {
             data.append("01-Device_ID", this.deviceFingerprint);
             data.append("02-User_Name", dynamicName);
             data.append("03-Static_HEX_ID", staticHex);
-            data.append("04-Visitor_ID", staticHex);
-            data.append("05-Group", localStorage.getItem('selectedGroup') || 'N/A');
-            data.append("06-Action", action);
-            
-            // معلومات الجهاز
-            data.append("07-Device_Type", this.getDeviceType());
-            data.append("08-Browser", this.getBrowserInfo());
-            data.append("09-OS", this.getOSInfo());
-            data.append("10-Screen_Size", `${screen.width}x${screen.height}`);
-            data.append("11-Pixel_Ratio", window.devicePixelRatio.toString());
-            
-            // معلومات الاتصال
-            const connInfo = this.getConnectionInfo();
-            data.append("12-Connection_Type", typeof connInfo === 'object' ? connInfo.type : connInfo);
-            data.append("13-Network_Speed", typeof connInfo === 'object' ? connInfo.downlink + ' Mbps' : 'N/A');
-            
-            // معلومات البطارية
-            data.append("14-Battery_Charging", battery.charging.toString());
-            data.append("15-Battery_Level", battery.level.toString());
-            
-            // معلومات الجلسة
-            data.append("16-Session_Duration", this.getSessionDuration() + 's');
-            data.append("17-Total_Clicks", this.clicksCount.toString());
-            data.append("18-Scroll_Depth", this.scrollDepth + '%');
-            data.append("19-Files_Opened_Count", this.filesOpened.length.toString());
-            
+            data.append("04-Group", localStorage.getItem('selectedGroup') || 'N/A');
+            data.append("05-Action", action);
+            data.append("06-Files_Opened_Count", this.filesOpened.length.toString());        
             // معلومات اللعبة
-            data.append("20-Game_Personal_Best", gameStats.personalBest);
-            data.append("21-Game_Total_Played", gameStats.gamesPlayed);
-            
-            // معلومات إضافية
-            data.append("22-Language", navigator.language);
-            data.append("23-Timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
-            data.append("24-Online_Status", navigator.onLine ? 'Online' : 'Offline');
-            data.append("25-Referrer", document.referrer || 'Direct');
-            data.append("26-Page_URL", window.location.href);
+            data.append("07-Game_Personal_Best", gameStats.personalBest);
+            data.append("08-Game_Total_Played", gameStats.gamesPlayed);           
 
             if (isFinal && this.activities.length > 0) {
                 data.append("27-Activities", JSON.stringify(this.activities));
