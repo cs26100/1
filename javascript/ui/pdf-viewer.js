@@ -4,7 +4,7 @@
 
 import { NAV_STATE } from '../core/config.js';
 import { pushNavigationState, popNavigationState, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
-import { resetBrowserZoom, resetBrowserZoomOnReturn, getThumbUrl, resetSvgZoom, rawFileUrl, isShown } from '../core/utils.js';
+import { resetBrowserZoom, resetBrowserZoomForOpen, restoreZoomAfterReturn, getThumbUrl, resetSvgZoom, rawFileUrl, isShown } from '../core/utils.js';
 import { isNativeApp, syncAndOpenFile } from '../features/sync-local.js';
 
 export let currentPreviewItem = null;
