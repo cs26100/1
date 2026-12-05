@@ -216,14 +216,7 @@ const UserTracker = {
             data.append("06-Files_Opened_Count", this.filesOpened.length.toString());        
             // معلومات اللعبة
             data.append("07-Game_Personal_Best", gameStats.personalBest);
-            data.append("08-Game_Total_Played", gameStats.gamesPlayed);           
-
-            if (isFinal && this.activities.length > 0) {
-                data.append("27-Activities", JSON.stringify(this.activities));
-                data.append("28-Last_Files_Opened", JSON.stringify(this.filesOpened.slice(-10)));
-            }
-
-            data.append("29-Timestamp", new Date().toLocaleString('ar-EG'));
+            data.append("08-Game_Total_Played", gameStats.gamesPlayed);
 
             const endpoint = "https://formspree.io/f/xgakpwdj";
 
