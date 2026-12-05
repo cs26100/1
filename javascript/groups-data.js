@@ -1,11 +1,11 @@
 export const WEEK_SPACING = 1024;
 export const GROUP_ACCESS = {
-A: ['4F023D01'],
-B: ['4F023D01', '12345678'],
-C: ['4F023D01'],
-D: ['4F023D01'],
-E: ['4F023D01'],
-F: ['3CAB26ED'],
+A: ['707AECFC'],
+B: ['707AECFC'],
+C: ['707AECFC'],
+D: ['707AECFC'],
+E: ['707AECFC'],
+F: ['3CAB26ED', '707AECFC'],
 };
 export const GROUP_DATA = {
 F:{maps:[1],template:{
