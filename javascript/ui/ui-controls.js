@@ -5,6 +5,33 @@
 import { NAV_STATE } from '../core/config.js';
 import { clearAppCaches, getStaticHexId } from '../core/utils.js';
 import { goToWood, pushNavigationState, goToMapEnd } from '../core/navigation.js';
+import { GROUP_ACCESS } from '../groups-data.js';
+
+// دالة إضافة/إزالة علامة القفل بناءً على رقم المستخدم
+export function applyGroupLocks() {
+    const currentHex = getStaticHexId();
+    
+    document.querySelectorAll('.group-btn').forEach(btn => {
+        const group = btn.getAttribute('data-group');
+        const allowedList = GROUP_ACCESS[group];
+        
+        // المجموعة مقفولة لو ليها قائمة مسموحين ورقم المستخدم مش موجود فيها
+        const isLocked = Array.isArray(allowedList) && !allowedList.includes(currentHex);
+        
+        // إزالة القفل القديم إن وجد
+        btn.querySelector('.group-lock')?.remove();
+        btn.classList.toggle('locked', isLocked);
+
+        // إضافة القفل لو المجموعة مقفولة
+        if (isLocked) {
+            const lock = document.createElement('div');
+            lock.className = 'group-lock';
+            // كود SVG لرسم القفل
+            lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
+            btn.appendChild(lock);
+        }
+    });
+}
 
 export function setupGroupChangeButton() {
     const changeGroupBtn = document.getElementById('change-group-btn');
@@ -16,6 +43,8 @@ export function setupGroupChangeButton() {
                 groupSelectionScreen.classList.remove('hidden');
                 groupSelectionScreen.style.display = 'flex';
             }
+            // تحديث الأقفال عند فتح الشاشة
+            applyGroupLocks();
             goToWood();
             pushNavigationState(NAV_STATE.GROUP_SELECTION);
         });
@@ -23,9 +52,21 @@ export function setupGroupChangeButton() {
 }
 
 export function setupGroupSelectionButtons() {
+    // تحديث الأقفال أول ما الموقع يفتح
+    applyGroupLocks();
+
     document.querySelectorAll('.group-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             const group = this.getAttribute('data-group');
+            const currentHex = getStaticHexId();
+            const allowedList = GROUP_ACCESS[group];
+            
+            // التحقق من الصلاحية عند الضغط
+            if (Array.isArray(allowedList) && !allowedList.includes(currentHex)) {
+                alert(`🔒 هذه المجموعة مقفلة.\n\nرقمك (HEX ID): ${currentHex}\n\nتواصل مع المسؤول لتفعيل رقمك والدخول لهذه المجموعة.`);
+                return; // إيقاف العملية
+            }
+
             console.log('👆 تم اختيار المجموعة:', group);
             import('../core/group-loader.js').then(({ initializeGroup }) => {
                 initializeGroup(group);
@@ -52,26 +93,18 @@ export function setupResetButton() {
     if (resetBtn) {
         resetBtn.addEventListener('click', async function (e) {
             e.stopPropagation();
-
-            // ✅ تم تبسيط الرسالة وحذف الاستثناءات
             const confirmReset = confirm('⚠️ سيتم حذف جميع الملفات المحمية (Cache) وإعادة ضبط الموقع. هل تريد الاستمرار؟');
             if (!confirmReset) return;
 
             console.log('🧹 بدء التنظيف الشامل...');
-
-            // 1. التأكد من توليد وحفظ الـ HEX ID في الخلفية قبل المسح
             const staticHexId = getStaticHexId();
-
-            // 2. مسح الذاكرة
             localStorage.clear();
             sessionStorage.clear();
-
-            // 3. استعادة كود الـ HEX فوراً حتى لا يضيع
+            
             if (staticHexId) {
                 localStorage.setItem('static_hex_id', staticHexId);
             }
 
-            // 4. مسح الكاش من خلال الـ SW
             await clearAppCaches();
             console.log('📡 الـ SW مسح كاش التطبيق');
 
@@ -117,7 +150,7 @@ export function setupBackButtonInSVG(getCurrentFolder, setCurrentFolder, updateW
                 console.log('📂 زر SVG: العودة للمجلد الأب');
                 const parts = folder.split('/');
                 parts.pop();
-                setCurrentFolder(parts.join('/'));
+                setCurrentFolder(parts.join(''));
                 updateWoodInterface();
             } else {
                 console.log('🗺️ زر SVG: الذهاب لنهاية الخريطة');
