@@ -438,7 +438,7 @@ export async function updateWoodInterface() {
             if (item.type === 'dir') {
                 x = 120;
                 width = 780;
-                height = 70;
+                height = 200;
             } else if (isImage) {
                 x = 120;
                 width = 780;
@@ -639,7 +639,7 @@ export async function updateWoodInterface() {
 
                     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
                     t.setAttribute("x", x + (width / 2));
-                    t.setAttribute("y", y + 42);
+                    t.setAttribute("y", y + (height / 2) + 7);
                     t.setAttribute("text-anchor", "middle");
                     t.setAttribute("fill", "white");
                     t.style.fontWeight = "bold";
