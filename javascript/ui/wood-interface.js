@@ -639,7 +639,7 @@ export async function updateWoodInterface() {
 
                     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
                     t.setAttribute("x", x + (width / 2));
-                    t.setAttribute("y", y + (height / 2) + 7);
+                    t.setAttribute("y", y + 100);
                     t.setAttribute("text-anchor", "middle");
                     t.setAttribute("fill", "white");
                     t.style.fontWeight = "bold";
