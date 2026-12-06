@@ -5,7 +5,7 @@ B: ['707AECFC'],
 C: ['707AECFC'],
 D: ['707AECFC'],
 E: ['707AECFC'],
-F: ['3CAB26ED', '707AECFC'],
+F: ['3CAB26ED', '707AECFC', 'D65A0A26'],
 };
 export const GROUP_DATA = {
 F:{maps:[1],template:{
