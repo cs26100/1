@@ -643,7 +643,7 @@ t.setAttribute("y", y + (height / 2) + 7);
                     t.setAttribute("text-anchor", "middle");
                     t.setAttribute("fill", "white");
                     t.style.fontWeight = "bold";
-                    t.style.fontSize = item.type === 'dir' ? "20px" : "18px";
+t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
                     t.style.fontFamily = "Arial, sans-serif";
                     t.style.pointerEvents = "none";
 
