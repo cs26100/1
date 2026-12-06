@@ -29,16 +29,20 @@ wed:{transform:'translate(0,1828)',
 slots:[
 {x:829,y:0,w:123,h:417},
 {x:680,y:0,w:149,h:417}]},},
+12: {
+sun: ['x', 'x', 'o'],
+sat: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
+},
 11: {
-sat: ['o','o','o'],
-sun: ['o','o','o'],
-tue: ['o','o','o','o'],
-wed: ['o', 'o'],
+sat: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
+sun: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
+tue: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
+wed: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'}, {cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
 },
 10: {
-wed: ['o', 'o'],
-tue: ['o', 'o', 'o', 'o'],
-sun: ['o', 
+wed: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'}, {cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
+tue: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'}, {cls:'m s',href:'./XXXXXXXXXXX.pdf'}, {cls:'m s',href:'./XXXXXXXXXXX.pdf'}, {cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
+sun: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'}, 
 {cls:'m l',href:'Business/Lecture/06_Organizing.pdf'},
 {cls:'m l',href:'XXXXXXXXXXX.pdf'}],
 sat: [
@@ -193,16 +197,16 @@ wed:[
 {cls:'m l',href:'./XXXXXXXXXXX.pdf'}],},},
 A:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
-1:{sat:['o']},},
+1:{sat:[{cls:'m s',href:'./XXXXXXXXXXX.pdf'}]},},
 B:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
-1:{sat:['o']},},
+1:{sat:[{cls:'m s',href:'./XXXXXXXXXXX.pdf'}]},},
 C:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
-1:{sat:['o']},},
+1:{sat:[{cls:'m s',href:'./XXXXXXXXXXX.pdf'}]},},
 D:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
-1:{sat:['o']},},
+1:{sat:[{cls:'m s',href:'./XXXXXXXXXXX.pdf'}]},},
 E:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
-1:{sat:['o']},},};
+1:{sat:[{cls:'m s',href:'./XXXXXXXXXXX.pdf'}]},},};
