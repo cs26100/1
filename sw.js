@@ -3,7 +3,7 @@
 // =============================================
 // (watch-cache.sh بيراقب السطر ده)
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v69';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v70';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
