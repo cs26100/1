@@ -149,6 +149,11 @@ function schedulePeriodicSwUpdate() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    // 🔥 الحل السحري: نرفع الراية فوراً هنا، عشان لو النت فصل أو الموديولات اتأخرت، 
+    // البانر الأحمر (Fallback) اللي في الـ HTML م يظهرش طالما الكود بدأ يشتغل.
+    window.__appBooted = true;
+    console.log('✅ script.js تم تحميله بالكامل');
+
     const hoverSwitch = document.getElementById('js-toggle');
     if (hoverSwitch) {
         const savedHoverState = localStorage.getItem('disable_hover');
@@ -218,7 +223,4 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         schedulePeriodicSwUpdate();
     }
-
-    window.__appBooted = true;
-    console.log('✅ script.js تم تحميله بالكامل');
 });
