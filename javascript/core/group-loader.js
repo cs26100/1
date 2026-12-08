@@ -15,7 +15,7 @@ let loadingProgress = {
 };
 
 // ---------- شجرة الملفات ----------
-const TREE_TIMEOUT_MS = 1000;
+const TREE_TIMEOUT_MS = 8000;
 let treePromise = null;
 
 try {
