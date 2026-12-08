@@ -8,7 +8,6 @@ import { initPDFViewer } from './javascript/ui/pdf-viewer.js';
 import { initializeGroup } from './javascript/core/group-loader.js';
 import { resetBrowserZoom, setupMouseWheelZoom } from './javascript/core/utils.js';
 
-// زرّين التحديث أعلى صفحة الخشب: 🌐 الموقع + 📱 التطبيق (APK)
 const loadUpdater = () => import('./javascript/core/update-checker.js');
 document.getElementById('update-btn')?.addEventListener('click', () => {
     loadUpdater().then(({ checkForUpdates }) => checkForUpdates());
@@ -17,7 +16,6 @@ document.getElementById('app-btn')?.addEventListener('click', () => {
     loadUpdater().then(({ onAppButtonClick }) => onAppButtonClick());
 });
 
-// ---------- توست سريع ----------
 function showToast(text, ms = 5000) {
     let el = document.getElementById('app-toast');
     if (!el) {
@@ -31,7 +29,6 @@ function showToast(text, ms = 5000) {
     if (ms) showToast._t = setTimeout(() => el.classList.remove('show'), ms);
 }
 
-// ---------- ضمان وصول أزرار المجموعات حتى لو initWoodUI فشلت ----------
 function ensureGroupButtonsWired() {
     document.querySelectorAll('.group-btn').forEach(btn => {
         if (btn.dataset.wired === '1') return;
@@ -50,7 +47,6 @@ function ensureGroupButtonsWired() {
     });
 }
 
-// ---------- استرجاع ذكي: لو التحميل التلقائي فشل، ارجع لشاشة الاختيار ----------
 async function autoLoadLastGroup() {
     const preloadDone = localStorage.getItem('preload_done');
     if (!preloadDone) {
@@ -89,11 +85,8 @@ function observeZIndexChanges() {
         if (!el || !el.style) return false;
         const cs = window.getComputedStyle(el);
         return (
-            cs.zIndex !== 'auto' &&
-            parseInt(cs.zIndex) >= 10 &&
-            cs.display !== 'none' &&
-            cs.visibility !== 'hidden' &&
-            cs.opacity !== '0'
+            cs.zIndex !== 'auto' && parseInt(cs.zIndex) >= 10 &&
+            cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0'
         );
     };
 
@@ -107,7 +100,7 @@ function observeZIndexChanges() {
                         zoomTimeout = setTimeout(() => {
                             console.log('🧠 تغيير z-index / ظهور شاشة → Reset Zoom');
                             resetBrowserZoom();
-                        }, 80);
+                        }, 50); // ✅ تم تقليل الوقت من 80ms إلى 50ms
                         break;
                     }
                 }
@@ -119,38 +112,26 @@ function observeZIndexChanges() {
                         zoomTimeout = setTimeout(() => {
                             console.log('🧠 إضافة شاشة جديدة → Reset Zoom');
                             resetBrowserZoom();
-                        }, 80);
+                        }, 50); // ✅ تم تقليل الوقت من 80ms إلى 50ms
                     }
                 });
             }
         }
     });
 
-    observer.observe(document.body, {
-        attributes: true,
-        attributeFilter: ['style', 'class'],
-        childList: true,
-        subtree: true
-    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'], childList: true, subtree: true });
     console.log('✅ مراقبة z-index مفعّلة');
 }
 
 function schedulePeriodicSwUpdate() {
     if (!('serviceWorker' in navigator)) return;
-    const tick = () => {
-        navigator.serviceWorker.getRegistration()
-            .then(r => r && r.update())
-            .catch(() => {});
-    };
+    const tick = () => { navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {}); };
     setInterval(tick, 60 * 60 * 1000);
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) tick();
-    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    // 🔥 الحل السحري: نرفع الراية فوراً هنا، عشان لو النت فصل أو الموديولات اتأخرت، 
-    // البانر الأحمر (Fallback) اللي في الـ HTML م يظهرش طالما الكود بدأ يشتغل.
+    // 🚀 راية الحماية: بتشتغل فوراً عشان لو في مشكلة في النت م يظهرش البانر الأحمر
     window.__appBooted = true;
     console.log('✅ script.js تم تحميله بالكامل');
 
@@ -161,7 +142,6 @@ document.addEventListener('DOMContentLoaded', async () => {
             hoverSwitch.checked = false;
             document.body.classList.add('disable-hover');
         }
-
         hoverSwitch.addEventListener('change', (e) => {
             if (e.target.checked) {
                 document.body.classList.remove('disable-hover');
@@ -171,11 +151,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 document.body.classList.add('disable-hover');
                 localStorage.setItem('disable_hover', 'true');
                 console.log('🚫 تم إيقاف الـ Hover');
-
                 import('./javascript/features/svg-processor.js')
-                    .then(({ cleanupHover }) => {
-                        if (typeof cleanupHover === 'function') cleanupHover();
-                    })
+                    .then(({ cleanupHover }) => { if (typeof cleanupHover === 'function') cleanupHover(); })
                     .catch(err => console.warn('cleanupHover import failed:', err));
             }
         });
@@ -189,33 +166,21 @@ document.addEventListener('DOMContentLoaded', async () => {
             .then(({ initPreloadSystem }) => initPreloadSystem())
             .catch(err => console.error('❌ فشل تحميل شاشة الـ preload:', err));
     } else {
-        try { setupBackButton(); } catch (e) { console.error('setupBackButton:', e); }
-        try { preventInteractionWhenHidden(); } catch (e) { console.error('preventInteractionWhenHidden:', e); }
-
-        try { initWoodUI(); } catch (e) {
-            console.error('initWoodUI:', e);
-            ensureGroupButtonsWired();
-        }
-
-        try { initPDFViewer(); } catch (e) { console.error('initPDFViewer:', e); }
+        try { setupBackButton(); } catch (e) {}
+        try { preventInteractionWhenHidden(); } catch (e) {}
+        try { initWoodUI(); } catch (e) { ensureGroupButtonsWired(); }
+        try { initPDFViewer(); } catch (e) {}
         try { observeZIndexChanges(); } catch (e) {}
         try { updateWelcomeMessages(); } catch (e) {}
 
-        loadUpdater()
-            .then(({ initUpdateButtons }) => initUpdateButtons())
-            .catch(err => console.warn('⚠️ تعذر تهيئة أزرار التحديث:', err));
-
+        loadUpdater().then(({ initUpdateButtons }) => initUpdateButtons()).catch(() => {});
         try { setupMouseWheelZoom(); } catch (e) {}
 
         await autoLoadLastGroup();
 
         document.addEventListener('contextmenu', (e) => {
             const target = e.target;
-            if (target.tagName === 'image' ||
-                target.tagName === 'IMG' ||
-                target.tagName === 'svg' ||
-                target.tagName === 'rect' ||
-                target.closest('svg')) {
+            if (target.tagName === 'image' || target.tagName === 'IMG' || target.tagName === 'svg' || target.tagName === 'rect' || target.closest('svg')) {
                 e.preventDefault();
                 return false;
             }

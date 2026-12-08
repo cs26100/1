@@ -4,7 +4,8 @@
 
 import { TREE_API_URL } from '../core/config.js';
 
-const STALL_TIMEOUT_MS = 200;
+// ✅ تم تقليل المهلة القصوى للـ 50ms ليكون التخطي فورياً
+const STALL_TIMEOUT_MS = 50;
 
 export function initPreload(onComplete) {
     const preloadScreen = document.getElementById('preload-screen');
@@ -17,9 +18,7 @@ export function initPreload(onComplete) {
         document.getElementById('scroll-container'),
         document.getElementById('loading-overlay')
     ];
-    mainContent.forEach(el => {
-        if (el) el.style.display = 'none';
-    });
+    mainContent.forEach(el => { if (el) el.style.display = 'none'; });
 
     const progressBar = document.getElementById('progressBar');
     const fileStatus = document.getElementById('fileStatus');
@@ -42,11 +41,9 @@ export function initPreload(onComplete) {
         clearTimeout(stallTimer);
         updateProgress(1, 1);
         if (fileStatus) fileStatus.textContent = message;
-        if (continueBtn) continueBtn.style.display = 'block';
+        if (continueBtn) continueBtn.style.display = 'flex'; // نستخدم flex عشان النص اللي جواه
 
-        if (typeof onComplete === 'function') {
-            onComplete();
-        }
+        if (typeof onComplete === 'function') onComplete();
     }
 
     function armStallTimer() {
@@ -57,24 +54,18 @@ export function initPreload(onComplete) {
         );
     }
 
-    // تقدّم التحميل من الـ SW
     function onMessage(event) {
         const msg = event.data;
         if (!msg || finished) return;
 
-        // ✅ استماع لحدث بدء التحميل
         if (msg.type === 'PRECACHE_START') {
             armStallTimer();
             if (fileStatus) fileStatus.textContent = `⏳ جاري تحميل: ${msg.file}`;
-        } 
-        // استماع لحدث اكتمال التحميل
-        else if (msg.type === 'PRECACHE_PROGRESS') {
+        } else if (msg.type === 'PRECACHE_PROGRESS') {
             armStallTimer();
             updateProgress(msg.done, msg.total);
             if (fileStatus) fileStatus.textContent = `✔ ${msg.file}`;
-        } 
-        // استماع لحدث انتهاء الكل
-        else if (msg.type === 'PRECACHE_DONE') {
+        } else if (msg.type === 'PRECACHE_DONE') {
             finish('🎉 اكتمل التحميل!');
         }
     }
@@ -89,8 +80,7 @@ export function initPreload(onComplete) {
                 if (registration.active) {
                     registration.postMessage({ action: 'precache', warm: [TREE_API_URL] });
                 }
-            })
-            .catch(() => { /* الـ stall timer هيكمّل */ });
+            }).catch(() => { });
     } else {
         finish('✔ جاهز');
     }
@@ -102,10 +92,7 @@ export function initPreload(onComplete) {
             localStorage.setItem('last_visit_timestamp', Date.now());
 
             preloadScreen.classList.add('hidden');
-
-            mainContent.forEach(el => {
-                if (el) el.style.display = '';
-            });
+            mainContent.forEach(el => { if (el) el.style.display = ''; });
 
             window.location.reload();
         });
