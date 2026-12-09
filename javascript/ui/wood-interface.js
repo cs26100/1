@@ -32,7 +32,7 @@ const ALLOWED_EXTENSIONS = [
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
 const EXCLUDED_FILES = [
-    'XXXXXXXXXXX.pdf'
+    'X.pdf'
 ];
 
 const isExcludedFile = (path) => {
