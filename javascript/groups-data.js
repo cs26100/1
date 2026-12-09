@@ -29,6 +29,9 @@ slots:[
 {x:829,y:0,w:123,h:417},
 {x:680,y:0,w:149,h:417}]},},
 12: {
+wed: [
+{cls:'m l',href:'./Precalculus/Lecture/08_The binomial theorem.pdf'},
+'o'],
 sun: ['x', 'x', 'o'],
 sat: [{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'},{cls:'m s',href:'./XXXXXXXXXXX.pdf'}],
 },
