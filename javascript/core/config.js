@@ -3,7 +3,7 @@
 // ============================================
 
 export const REPO_NAME = "1";
-export const APP_TITLE = "Semester 1";
+export const APP_TITLE = "CS26";         // ← تم التعديل: كان "Semester 1" (بمسافة = اسم APK غلط)
 export const GITHUB_USER = "se-g";
 
 export const NEW_API_BASE = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}/contents`;
@@ -14,7 +14,7 @@ export const RELEASES_API_URL  = `https://api.github.com/repos/${GITHUB_USER}/${
 export const RELEASES_PAGE_URL = `https://github.com/${GITHUB_USER}/${REPO_NAME}/releases/latest`;
 export const apkDownloadUrl = (tag) => {
     const v = 'v' + String(tag).replace(/^[^\d]*/, '');
-    return `https://github.com/${GITHUB_USER}/${REPO_NAME}/releases/download/${tag}/${APP_TITLE}-${v}.apk`;
+    return `https://github.com/${GITHUB_USER}/${REPO_NAME}/releases/download/${tag}/${encodeURIComponent(APP_TITLE + '-' + v + '.apk')}`;
 };
 
 export const GROUP_IMAGE_NAMES = ['01.webp'];

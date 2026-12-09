@@ -26,7 +26,7 @@ export function ensurePdfJs() {
                 resolve(window.pdfjsLib);
             };
             script.onerror = () => {
-                pdfJsPromise = null; 
+                pdfJsPromise = null;
                 reject(new Error('PDF.js غير محمل'));
             };
             document.head.appendChild(script);
@@ -50,7 +50,7 @@ async function loadPdfDocument(url) {
 function loadImage(url) {
     return new Promise(resolve => {
         const img = new Image();
-        img.crossOrigin = 'anonymous'; 
+        img.crossOrigin = 'anonymous';
         img.onload = () => resolve(img);
         img.onerror = () => resolve(null);
         img.src = url;
@@ -60,21 +60,17 @@ function loadImage(url) {
 const previewErrorMessage = (error) =>
     error && error.name === 'MissingPDFException' ? '❌ الملف غير موجود' : '❌ فشل التحميل';
 
-// PDF.js بيفتح PDF بس. من غير الفحص ده كان أي ملف تاني (فيديو / صوت / pptx) بيتحمّل كامل
-// (disableRange) وبعدين يفشل — استهلاك نت على الفاضي.
 const isPdfPath = (path) => /\.pdf$/i.test(path);
 const NO_PREVIEW_TEXT = '📎 لا توجد معاينة لهذا النوع من الملفات';
 
-let previewToken = 0; 
-let methodToken = 0;  
+let previewToken = 0;
+let methodToken = 0;
 
 export async function showPDFPreview(item) {
     if (!item || !item.path) return;
 
-    // التطبيق: مفيش شاشة معاينة — الضغطة المطوّلة بتفتح الملف من الجهاز زي الضغطة العادية
     if (isNativeApp()) { openOnDevice(item); return; }
 
-    // ✅ إلغاء الزوم عند فتح المعاينة
     resetBrowserZoom();
     resetSvgZoom();
 
@@ -121,7 +117,7 @@ export async function showPDFPreview(item) {
     console.log('🔍 معاينة:', url);
 
     const token = ++previewToken;
-    let pdf = null;   // بيتقفل في finally (كان بيفضل محمّل في الـ worker بعد كل معاينة)
+    let pdf = null;
 
     try {
         const thumbUrl = getThumbUrl(item.path);
@@ -137,7 +133,7 @@ export async function showPDFPreview(item) {
             console.log('📄 PDF محمل:', pdf.numPages, 'صفحة');
 
             const page = await pdf.getPage(1);
-            const viewport = page.getViewport({ scale: 2.0 }); 
+            const viewport = page.getViewport({ scale: 2.0 });
 
             canvas.width = viewport.width;
             canvas.height = viewport.height;
@@ -157,10 +153,10 @@ export async function showPDFPreview(item) {
             imgData = canvas.toDataURL('image/png', 1.0);
         }
 
-        if (token !== previewToken) return; 
+        if (token !== previewToken) return;
 
         const previewImg = document.createElement('img');
-        previewImg.crossOrigin = 'anonymous'; 
+        previewImg.crossOrigin = 'anonymous';
         previewImg.src = imgData;
         previewImg.style.width = '100%';
         previewImg.style.height = 'auto';
@@ -169,7 +165,7 @@ export async function showPDFPreview(item) {
         previewImg.style.maxHeight = '80vh';
         previewImg.style.boxShadow = '0 4px 8px rgba(0,0,0,0.2)';
         previewImg.style.borderRadius = '4px';
-        previewImg.style.background = '#fff';   // thumbnail شفاف كان بيبان على خلفية سودا
+        previewImg.style.background = '#fff';
         previewImg.alt = `معاينة الصفحة الأولى من ${fileName}`;
 
         canvas.style.display = 'none';
@@ -204,7 +200,7 @@ export async function showPDFPreview(item) {
 }
 
 export function closePDFPreview() {
-    previewToken++; 
+    previewToken++;
     const popup = document.getElementById('pdf-preview-popup');
     const canvas = document.getElementById('preview-canvas');
 
@@ -230,7 +226,6 @@ export function closePDFPreview() {
 }
 
 export function showOpenOptions(item) {
-    // ✅ إلغاء الزوم عند فتح نافذة الخيارات
     resetBrowserZoom();
     resetSvgZoom();
 
@@ -264,7 +259,7 @@ export function showOpenOptions(item) {
     if (canvas) {
         const token = ++methodToken;
         (async () => {
-            let pdf = null;   // بيتقفل في finally
+            let pdf = null;
             try {
                 const thumbUrl = getThumbUrl(item.path);
                 const thumbImg = thumbUrl ? await loadImage(thumbUrl) : null;
@@ -274,7 +269,6 @@ export function showOpenOptions(item) {
                     canvas.width = thumbImg.naturalWidth;
                     canvas.height = thumbImg.naturalHeight;
                     const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
-                    // الكانفاس alpha:false: أي شفافية في الـ thumbnail كانت بتطلع سودا (على عكس مسار PDF.js اللي بيملا أبيض الأول)
                     ctx.fillStyle = 'white';
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
                     ctx.drawImage(thumbImg, 0, 0);
@@ -316,7 +310,7 @@ export function showOpenOptions(item) {
 }
 
 export function closeOpenOptions() {
-    methodToken++; 
+    methodToken++;
     const popup = document.getElementById('open-method-popup');
     if (popup) {
         popup.classList.add('hidden');
@@ -330,7 +324,6 @@ export function openWithDrive(item) {
         return;
     }
 
-    // ✅ إلغاء الزوم قبل فتح Drive
     resetBrowserZoom();
     resetSvgZoom();
 
@@ -352,7 +345,6 @@ export function openWithBrowser(item) {
         return;
     }
 
-    // ✅ إلغاء الزوم قبل فتح المتصفح
     resetBrowserZoom();
     resetSvgZoom();
 
@@ -374,7 +366,7 @@ export function openWithBrowser(item) {
     console.log('🌐 فتح بالمتصفح (رابط مباشر):', url);
 }
 
-// ---------- رسالة سريعة (بدل alert) ----------
+// ---------- رسالة سريعة ----------
 let toastEl = null;
 let toastTimer = null;
 
@@ -395,7 +387,7 @@ function showToast(text, ms = 3000) {
     if (ms) toastTimer = setTimeout(hideToast, ms);
 }
 
-// تنزيل الملف على الجهاز (مرة واحدة، ويتجدد لو اتغير على GitHub) وفتحه بتطبيق الـ PDF — في الـ APK بس
+// ---------- فتح الملف على الجهاز (APK) ----------
 let deviceOpenBusy = false;
 
 export async function openOnDevice(item) {
@@ -408,9 +400,9 @@ export async function openOnDevice(item) {
         const result = await syncAndOpenFile(item.path);
         if (result.ok) {
             hideToast();
-            // الملف اتفتح في برنامج تاني والصفحة بتتخفى دلوقتي: التصفير لحظة الرجوع. قفل الـ viewport وهي بتتخفى
-            // كان بيسيب الزوم معطّل لحد ما التطبيق يتقفل، ولا بنصفّر وإحنا مستنيين التنزيل عشان ما يتصادفش مع تبديل الشاشة
-            resetBrowserZoomOnReturn();
+            // ✅ إصلاح: resetBrowserZoomOnReturn كانت غير معرّفة → ReferenceError
+            //    → كل فتح ملف في APK كان بيطلع "تعذر فتح الملف" رغم نجاح الفتح
+            restoreZoomAfterReturn();
             if (typeof trackSvgOpen === 'function') trackSvgOpen(item.path);
         } else {
             showToast(result.message || 'تعذر فتح الملف', 6000);
@@ -423,7 +415,7 @@ export async function openOnDevice(item) {
     }
 }
 
-// الضغطة على ملف: التطبيق بيفتحه من الجهاز مباشرة، والمتصفح بيعرض شاشة اختيار الفتح (Browser / Drive)
+// الضغطة على ملف: التطبيق بيفتحه من الجهاز، والمتصفح بيعرض شاشة اختيار الفتح
 export function smartOpen(item) {
     if (!item || !item.path) return;
     if (isNativeApp()) {
@@ -507,7 +499,7 @@ export function initPDFViewer() {
     console.log('✅ معالجات المعاينة والفتح جاهزة');
 }
 
-// ---------- زر الرجوع: يقفل النوافذ المفتوحة (من الأعلى للأدنى) ----------
+// ---------- طبقات الرجوع ----------
 registerBackLayer({
     id: 'open-method-popup',
     priority: 90,

@@ -1,10 +1,9 @@
 // ============================================
 // group-loader.js
 // ============================================
-import { RAW_CONTENT_BASE, REPO_NAME, GITHUB_USER, TREE_API_URL, NAV_STATE, rememberGroupImage } from './config.js';
-import { getDisplayName, debounce } from './utils.js';
+import { TREE_API_URL, NAV_STATE } from './config.js';
 import { resetNavigationTo, goToWood } from './navigation.js';
-import { setCurrentGroup, setCurrentFolder, setGlobalFileTree, globalFileTree, currentGroup } from './state.js';
+import { setCurrentGroup, setGlobalFileTree, globalFileTree } from './state.js';
 
 import { generateGroupSVG } from './svg-generator.js';
 import { GROUP_DATA } from '../groups-data.js';
@@ -19,10 +18,11 @@ const TREE_REFRESH_DEBOUNCE_MS = 3000;
 
 let treePromise = null;
 let lastRefreshRequest = 0;
-let bootMode = 'normal';   // 'normal' = شاشة تحميل + انتظار الشبكة | 'fast' = عرض فوري
+let bootMode = 'normal';            // 'normal' = شاشة تحميل | 'fast' = عرض فوري
+let loadSessionId = 0;              // ✅ يمنع تسريب أحداث loadImages القديمة
 let lastUserInteractionAt = Date.now();
 
-// تتبع آخر تفاعل من المستخدم (عشان مانعملش إعادة رسم وهو بيتصفح)
+// تتبع آخر تفاعل (عشان مانعملش إعادة رسم وهو بيتصفح)
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
     document.addEventListener('touchstart', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
@@ -52,7 +52,7 @@ function isSameTree(a, b) {
     return true;
 }
 
-// الشجرة مبنية من الملفات اللي على الجهاز (لو الكاش فاضي والنت مقطوع)
+// الشجرة من الملفات اللي على الجهاز (لو الكاش فاضي والنت مقطوع)
 function buildTreeFromLocalFiles() {
     try {
         const raw = localStorage.getItem(LOCAL_FILES_KEY);
@@ -76,7 +76,7 @@ export function fetchGlobalTree({ force = false } = {}) {
                 setGlobalFileTree(cached);
                 console.log("⚡ شجرة الملفات من الكاش المحلي");
             }
-            // refresh صامت في الخلفية (مرة واحدة كل 3 ثواني)
+            // refresh صامت في الخلفية
             const now = Date.now();
             if (now - lastRefreshRequest > TREE_REFRESH_DEBOUNCE_MS) {
                 lastRefreshRequest = now;
@@ -91,7 +91,6 @@ export function fetchGlobalTree({ force = false } = {}) {
     }
 
     return treePromise.then(result => {
-        // لو فشل وما فيش شجرة → نستخدم الملفات اللي على الجهاز
         if (globalFileTree.length === 0 && (!result || !result.ok)) {
             const localTree = buildTreeFromLocalFiles();
             if (localTree.length > 0) {
@@ -230,7 +229,7 @@ export async function loadGroupSVG(groupLetter) {
     }
 }
 
-// ---------- التحميل العادي (شاشة تحميل + انتظار) ----------
+// ---------- التحميل العادي (شاشة تحميل) ----------
 export async function initializeGroup(groupLetter) {
     bootMode = 'normal';
     saveSelectedGroup(groupLetter);
@@ -253,12 +252,10 @@ export async function initializeGroup(groupLetter) {
 }
 
 // ---------- التحميل السريع (بدون شاشة تحميل) ----------
-// بترجع true لو نجح العرض الفوري، false لو محتاج المسار العادي
 export async function initializeGroupFast(groupLetter) {
     const cachedTree = getCachedTree();
     const localFiles = buildTreeFromLocalFiles();
 
-    // مفيش كاش ولا ملفات على الجهاز = مفيش حاجة نعرضها → المسار العادي
     if (!cachedTree && localFiles.length === 0) {
         console.log('🐢 مفيش كاش — التحميل العادي');
         return false;
@@ -273,14 +270,12 @@ export async function initializeGroupFast(groupLetter) {
     const groupSelectionScreen = document.getElementById('group-selection-screen');
     const mainSvg = document.getElementById('main-svg');
 
-    // 1. تجهيز الواجهة
     if (toggleContainer) { toggleContainer.classList.remove('fully-hidden'); toggleContainer.style.display = 'flex'; }
     if (scrollContainer) scrollContainer.style.display = 'block';
     if (groupSelectionScreen) { groupSelectionScreen.classList.add('hidden'); groupSelectionScreen.style.display = 'none'; }
 
     resetNavigationTo(NAV_STATE.WOOD_VIEW, { group: groupLetter });
 
-    // 2. الشجرة من الكاش فوراً (بدون انتظار شبكة)
     if (cachedTree) {
         setGlobalFileTree(cachedTree);
     } else if (localFiles.length > 0) {
@@ -288,11 +283,9 @@ export async function initializeGroupFast(groupLetter) {
         console.log(`📁 الشجرة من الملفات المحلية (${localFiles.length} ملف)`);
     }
 
-    // 3. توليد SVG من groups-data (بدون شبكة)
     await loadGroupSVG(groupLetter);
     updateDynamicSizes();
 
-    // 4. تفعيل معالجات الملفات
     try {
         const { scan } = await import('../features/svg-processor.js');
         scan();
@@ -300,7 +293,6 @@ export async function initializeGroupFast(groupLetter) {
         console.warn('⚠️ scan فشل:', e.message);
     }
 
-    // 5. عرض الخريطة فوراً
     if (mainSvg) {
         mainSvg.style.opacity = '1';
         mainSvg.style.visibility = 'visible';
@@ -308,29 +300,23 @@ export async function initializeGroupFast(groupLetter) {
     }
     goToWood();
 
-    // 6. بناء واجهة الخشب (الشجرة موجودة → سريع)
     try {
         const { updateWoodInterface } = await import('../ui/wood-interface.js');
         updateWoodInterface().catch(() => {});
     } catch (e) {}
 
-    // 7. تحميل الصور في الخلفية (بدون await)
     loadImages().catch(() => {});
-
-    // 8. بدء المزامنة الصامتة بعد ما المستخدم يشوف الخريطة
     scheduleBackgroundSync(groupLetter);
 
     return true;
 }
 
-// ---------- المزامنة الصامتة بعد العرض ----------
+// ---------- المزامنة الصامتة ----------
 function scheduleBackgroundSync(groupLetter) {
     const run = async () => {
         try {
-            // 1. جلب شجرة جديدة (forced)
             const result = await fetchGlobalTree({ force: true });
 
-            // 2. لو الشجرة اتغيرت والمستخدم مش بيتفاعل دلوقتي → نعيد رسم واجهة الخشب
             if (result && result.changed) {
                 const idleMs = Date.now() - lastUserInteractionAt;
                 if (idleMs > 3000) {
@@ -343,13 +329,11 @@ function scheduleBackgroundSync(groupLetter) {
                 }
             }
 
-            // 3. تحديث الـ SW (silent)
             try {
                 const reg = await navigator.serviceWorker?.getRegistration();
                 reg?.update();
             } catch (e) {}
 
-            // 4. تحديث نص زر التطبيق (silent — بدون reload)
             try {
                 const mod = await import('./update-checker.js');
                 if (mod && typeof mod.initUpdateButtons === 'function') {
@@ -363,7 +347,6 @@ function scheduleBackgroundSync(groupLetter) {
 
     setTimeout(async () => {
         if (document.hidden) {
-            // الصفحة مخفية → استنى لحد ما ترجع
             const onVisible = () => {
                 if (!document.hidden) {
                     document.removeEventListener('visibilitychange', onVisible);
@@ -403,19 +386,22 @@ function showMissingImageNotice(imageEl, triedPaths) {
     imageEl.insertAdjacentElement('afterend', t);
 }
 
+// ✅ إصلاح race condition: loadSessionId + التقاط bootMode محلياً
 export async function loadImages() {
+    const sessionId = ++loadSessionId;
+    const localBootMode = bootMode;
+
     const mainSvg = document.getElementById('main-svg');
     if (!mainSvg) return;
 
     if (imageUrlsToLoad.length === 0) {
-        if (bootMode !== 'fast') finishLoading();
+        if (localBootMode !== 'fast' && sessionId === loadSessionId) finishLoading();
         return;
     }
 
     const svgImages = [...mainSvg.querySelectorAll('image[data-src]')];
-
     if (svgImages.length === 0) {
-        if (bootMode !== 'fast') finishLoading();
+        if (localBootMode !== 'fast' && sessionId === loadSessionId) finishLoading();
         return;
     }
 
@@ -427,22 +413,24 @@ export async function loadImages() {
         const img = new Image();
 
         img.onload = () => {
+            if (sessionId !== loadSessionId) return;   // ← جلسة قديمة: تجاهل
             si.setAttribute('href', img.src);
             si.removeAttribute('data-src');
             loadedCount++;
             loadingProgress.completedSteps++;
             updateLoadProgress();
-            if (loadedCount === total && bootMode !== 'fast') finishLoading();
+            if (loadedCount === total && localBootMode !== 'fast') finishLoading();
         };
 
         img.onerror = () => {
+            if (sessionId !== loadSessionId) return;
             si.style.display = 'none';
             si.removeAttribute('data-src');
             if (si.closest('#group-specific-content')) showMissingImageNotice(si, [url]);
             loadedCount++;
             loadingProgress.completedSteps++;
             updateLoadProgress();
-            if (loadedCount === total && bootMode !== 'fast') finishLoading();
+            if (loadedCount === total && localBootMode !== 'fast') finishLoading();
         };
 
         img.src = url;
@@ -451,7 +439,6 @@ export async function loadImages() {
 
 async function finishLoading() {
     if (bootMode === 'fast') {
-        // الخريطة اتعرضت خلاص — مفيش داعي نكرر الشغل
         loadingProgress.completedSteps = loadingProgress.totalSteps;
         loadingProgress.currentPercentage = 100;
         updateLoadProgress();
@@ -480,7 +467,7 @@ async function finishLoading() {
     hideLoadingScreen();
 }
 
-// ---------- ضبط أبعاد الـ SVG ----------
+// ---------- ضبط أبعاد SVG ----------
 export function updateDynamicSizes() {
     const mainSvg = document.getElementById('main-svg');
     if (!mainSvg) return;
