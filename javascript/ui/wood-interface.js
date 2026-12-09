@@ -8,6 +8,7 @@ import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackL
 import { smartOpen } from './pdf-viewer.js';
 import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '../core/state.js';
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
+import { isNativeApp } from '../features/sync-local.js';
 import { addScrollSystem } from './scroll-system.js';
 import {
     setupGroupChangeButton,
@@ -31,9 +32,7 @@ const ALLOWED_EXTENSIONS = [
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
-const EXCLUDED_FILES = [
-    'X.pdf'
-];
+const EXCLUDED_FILES = ['XXXXXXXXXXX.pdf'];
 
 const isExcludedFile = (path) => {
     const normalizedPath = path.replace(/^\.\//, '').toLowerCase();
@@ -54,6 +53,72 @@ const isImageFile = (path) => {
     const ext = path.split('.').pop().toLowerCase();
     return IMAGE_EXTENSIONS.includes(ext);
 };
+
+// ============================================
+// 🎨 حالة الملفات المحلية (لتلوين الأزرار)
+// ============================================
+
+const LOCAL_FILES_KEY = 'cs26_local_files';
+const CONTENT_CACHE_NAME = 'semester-1-content';
+const BROWSER_CACHE_MIN_INTERVAL_MS = 500;
+
+let _hasRenderedWood = false;
+let _browserCachedFiles = null;
+let _browserCachedAt = 0;
+
+// تتبع التحميلات من APK (cs26_local_files)
+function getLocalFilesIndex() {
+    try { return JSON.parse(localStorage.getItem(LOCAL_FILES_KEY) || '{}'); }
+    catch (e) { return {}; }
+}
+
+// في المتصفح: نقرأ أسماء الملفات من SW content cache
+async function getBrowserCachedFiles() {
+    const now = Date.now();
+    if (_browserCachedFiles && now - _browserCachedAt < BROWSER_CACHE_MIN_INTERVAL_MS) {
+        return _browserCachedFiles;
+    }
+    if (!('caches' in window)) {
+        _browserCachedFiles = new Set();
+        _browserCachedAt = now;
+        return _browserCachedFiles;
+    }
+    try {
+        const allCaches = await caches.keys();
+        const contentCacheName = allCaches.find(n => n === CONTENT_CACHE_NAME || n.endsWith('-content'));
+        if (!contentCacheName) {
+            _browserCachedFiles = new Set();
+            _browserCachedAt = now;
+            return _browserCachedFiles;
+        }
+        const cache = await caches.open(contentCacheName);
+        const requests = await cache.keys();
+        const paths = new Set();
+        for (const req of requests) {
+            try {
+                const url = new URL(req.url);
+                if (url.hostname === 'raw.githubusercontent.com') {
+                    const parts = url.pathname.split('/').filter(Boolean);
+                    if (parts.length >= 4) {
+                        const filePath = parts.slice(3).map(decodeURIComponent).join('/');
+                        paths.add(filePath);
+                    }
+                }
+            } catch (e) { }
+        }
+        _browserCachedFiles = paths;
+        _browserCachedAt = now;
+        return paths;
+    } catch (e) {
+        _browserCachedFiles = new Set();
+        _browserCachedAt = now;
+        return _browserCachedFiles;
+    }
+}
+
+function normalizeRepoPath(p) {
+    return String(p || '').trim().replace(/^(\.?\/)+/, '');
+}
 
 // ---------- معرض الصور (Lightbox) ----------
 let currentImageLightbox = null;
@@ -155,7 +220,6 @@ export async function updateWoodInterface() {
 
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
-    // ✅ شبكة الأمان: فشل جلب الشجرة و مفيش ملفات محلية
     if (globalFileTree.length === 0 && query === '') {
         const errorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         errorGroup.setAttribute("class", "api-error-group");
@@ -270,6 +334,19 @@ export async function updateWoodInterface() {
 
     if (groupBtnText && currentGroup) {
         groupBtnText.textContent = `Change Group 🔄 ${currentGroup}`;
+    }
+
+    // ========== ✅ حساب حالة الملفات (محمّل / مش محمّل) ==========
+    const localIndex = getLocalFilesIndex();
+    const native = isNativeApp();
+    const browserCached = native ? new Set() : await getBrowserCachedFiles();
+    const isOnline = navigator.onLine !== false;
+
+    function isFileDownloaded(repoPath) {
+        const clean = normalizeRepoPath(repoPath);
+        if (!clean) return false;
+        if (native) return clean in localIndex;
+        return clean in localIndex || browserCached.has(clean);
     }
 
     const folderPrefix = currentFolder ? currentFolder + '/' : '';
@@ -475,6 +552,7 @@ export async function updateWoodInterface() {
 
             if (shouldDisplay) {
                 if (isImage) {
+                    // ✅ بطاقات الصور بدون تغيير (فيها معاينة بصرية أصلاً)
                     const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
                     const imageUrl = `${RAW_CONTENT_BASE}${encodedPath}`;
                     const cardUrl = getThumbUrl(item.path) || imageUrl;
@@ -614,14 +692,36 @@ export async function updateWoodInterface() {
                     r.setAttribute("rx", "12");
                     r.setAttribute("class", "list-item");
 
+                    // ============================================
+                    // 🎨 التلوين حسب الحالة
+                    // ============================================
+                    let fileState = 'normal';
+
                     if (item.type === 'dir') {
                         r.style.fill = isSubjectSection ? "#8d6e63" : "#5d4037";
                         r.style.stroke = isSubjectSection ? "#ffcc00" : "#fff";
                         r.style.strokeWidth = isSubjectSection ? "3" : "2";
                     } else {
+                        const downloaded = isFileDownloaded(item.path);
+                        // الملفات المحملة والبعيدة كلها على نفس الأسود
                         r.style.fill = "rgba(0,0,0,0.85)";
-                        r.style.stroke = "#fff";
-                        r.style.strokeWidth = "2";
+
+                        if (downloaded) {
+                            // 1️⃣ موجودة على الجهاز → أسود عادي زي الحالي
+                            r.style.stroke = "#fff";
+                            r.style.strokeWidth = "2";
+                        } else if (!isOnline) {
+                            // 2️⃣ مش موجودة + مفيش نت → باهت
+                            r.style.stroke = "rgba(255,255,255,0.25)";
+                            r.style.strokeWidth = "1.5";
+                            r.style.opacity = "0.4";
+                            fileState = 'offline-unavailable';
+                        } else {
+                            // 3️⃣ مش موجودة + فيه نت → إطار أحمر خفيف (تحذير استهلاك)
+                            r.style.stroke = "rgba(255, 100, 100, 0.6)";
+                            r.style.strokeWidth = "2";
+                            fileState = 'online-warning';
+                        }
                     }
 
                     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -633,6 +733,11 @@ export async function updateWoodInterface() {
                     t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
                     t.style.fontFamily = "Arial, sans-serif";
                     t.style.pointerEvents = "none";
+
+                    // ✅ باهت النص لو مش محمّل + offline
+                    if (fileState === 'offline-unavailable') {
+                        t.style.opacity = "0.4";
+                    }
 
                     if (item.type === 'dir') {
                         const filteredCount = globalFileTree.filter(f => {
@@ -735,7 +840,7 @@ export async function updateWoodInterface() {
         }
     }
 
-    // ✅ رسالة "لا توجد نتائج" لو البحث مش لاقي حاجة
+    // رسالة "لا توجد نتائج"
     const noResultsShown = (itemsAdded === 0 && query !== '');
     if (noResultsShown) {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -796,6 +901,32 @@ export async function updateWoodInterface() {
     addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight);
 
     dynamicGroup.appendChild(scrollContainerGroup);
+
+    // ✅ وضع علامة إن الواجهة اترسمت
+    _hasRenderedWood = true;
+}
+
+// ============================================
+// 🔔 إعادة الرسم عند تغيير حالة الاتصال أو الملفات
+// ============================================
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    window.addEventListener('offline', () => {
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    window.addEventListener('cs26:localFilesChanged', () => {
+        _browserCachedFiles = null;   // امسح الكاش عشان نجيب البيانات الجديدة
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    // لو المستخدم رجع من فتح ملف خارجي (تطبيق PDF في APK)
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            _browserCachedFiles = null;   // إجبار إعادة القراءة من SW cache
+        }
+    });
 }
 
 // ---------- إدخال اسم المستخدم ----------
