@@ -3,7 +3,7 @@
 // =============================================
 // (watch-cache.sh بيراقب السطر ده)
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v84';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v83';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -275,20 +275,29 @@ self.addEventListener('fetch', event => {
 
     if (url.hostname === API_HOST && /\/(commits|releases)\//.test(url.pathname)) return;
 
+    // ✅ Navigation: cache-first (عرض فوري) + تحديث في الخلفية
     if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
-        event.respondWith(
-            fetch(request, { cache: 'no-store' })
-                .then(response => {
-                    if (canCacheShell(response)) {
-                        const copy = response.clone();
-                        keepAlive(event, caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {}));
-                    }
-                    return response;
-                })
-                .catch(async () => (await caches.match(request, { ignoreSearch: true }))
-                    || (await caches.match('./index.html'))
-                    || offlineResponse(request))
-        );
+        const networkUpdate = fetch(request, { cache: 'no-store' })
+            .then(response => {
+                if (canCacheShell(response)) {
+                    const copy = response.clone();
+                    caches.open(CACHE_NAME)
+                        .then(cache => cache.put(request, copy))
+                        .catch(() => {});
+                }
+                return response;
+            })
+            .catch(() => null);
+
+        keepAlive(event, networkUpdate);
+
+        event.respondWith((async () => {
+            const cached = await caches.match(request, { ignoreSearch: true })
+                || await caches.match('./index.html');
+            if (cached) return cached;
+            const response = await networkUpdate;
+            return response || offlineResponse(request);
+        })());
         return;
     }
 

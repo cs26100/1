@@ -69,7 +69,6 @@ async function githubJson(url) {
 // 🗂️ قراءة رقم الكاش: من SW أولاً، ثم CacheStorage
 // ============================================
 async function getCurrentCacheVersion() {
-    // 1) اسأل الـ SW (أدق لو أكتر من cache أو cache API مش متاح)
     try {
         if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.getRegistration();
@@ -91,7 +90,6 @@ async function getCurrentCacheVersion() {
         }
     } catch (e) {}
 
-    // 2) fallback: اقرا من CacheStorage
     try {
         if (!('caches' in window)) return null;
         const keys = await caches.keys();
@@ -145,7 +143,6 @@ async function checkWebUpdate() {
     const last = lsGet('last_commit_sha');
     lsSet('last_update_check', String(Date.now()));
 
-    // ✨ أول مرة على الـ origin ده — نسجّل الـ SHA بدون reload
     if (!last) {
         lsSet('last_commit_sha', latest);
         return false;
@@ -154,12 +151,14 @@ async function checkWebUpdate() {
         return false;
     }
 
-    // فيه تحديث → امسح الكاش + reload
     siteLabel.set('🆕 جاري التحديث...');
     await clearAppCaches();
     lsSet('last_commit_sha', latest);
-    lsRemove('preload_done');
-    // استنى شوية قبل reload (عشان الـ DOM يستقر)
+
+    // ✅ شيلنا lsRemove('preload_done') — الـ fast boot هيتعامل مع التحديث
+    // ✅ شيلنا كاش الشجرة عشان التشغيلة الجاية تجيب الشجرة الجديدة من GitHub
+    try { localStorage.removeItem('cs26_tree_cache'); } catch (e) {}
+
     setTimeout(() => window.location.reload(), 150);
     return true;
 }

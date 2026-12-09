@@ -67,7 +67,18 @@ async function autoLoadLastGroup() {
     if (groupSelectionScreen) groupSelectionScreen.style.display = 'none';
 
     try {
-        await initializeGroup(savedGroup);
+        const mod = await import('./javascript/core/group-loader.js');
+
+        // ✅ المسار السريع أولاً: عرض فوري بدون loading screen
+        let fastOk = false;
+        if (typeof mod.initializeGroupFast === 'function') {
+            fastOk = await mod.initializeGroupFast(savedGroup);
+        }
+
+        // مفيش كاش → المسار العادي (بالتحميل)
+        if (!fastOk) {
+            await mod.initializeGroup(savedGroup);
+        }
     } catch (err) {
         console.error('❌ فشل التحميل التلقائي:', err);
         if (groupSelectionScreen) {
@@ -100,7 +111,7 @@ function observeZIndexChanges() {
                         zoomTimeout = setTimeout(() => {
                             console.log('🧠 تغيير z-index / ظهور شاشة → Reset Zoom');
                             resetBrowserZoom();
-                        }, 50); // ✅ تم تقليل الوقت من 80ms إلى 50ms
+                        }, 50);
                         break;
                     }
                 }
@@ -112,7 +123,7 @@ function observeZIndexChanges() {
                         zoomTimeout = setTimeout(() => {
                             console.log('🧠 إضافة شاشة جديدة → Reset Zoom');
                             resetBrowserZoom();
-                        }, 50); // ✅ تم تقليل الوقت من 80ms إلى 50ms
+                        }, 50);
                     }
                 });
             }
@@ -131,7 +142,6 @@ function schedulePeriodicSwUpdate() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-    // 🚀 راية الحماية: بتشتغل فوراً عشان لو في مشكلة في النت م يظهرش البانر الأحمر
     window.__appBooted = true;
     console.log('✅ script.js تم تحميله بالكامل');
 
