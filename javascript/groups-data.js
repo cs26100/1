@@ -142,7 +142,7 @@ tue:[
 {cls:'m',href:'./X.pdf'},
 {cls:'m',href:'./X.pdf'}],
 wed:[
-{cls:'m l',href:'./Precalculus/Lecture/03_Differentiation(2).pdf'},
+{cls:'m l',href:'./Precalculus/Lecture/03_Differentiation.pdf'},
 {cls:'m',href:'./X.pdf'}],},
 3:{
 sat:[
@@ -159,7 +159,7 @@ tue:[
 {cls:'m',href:'./X.pdf'},
 {cls:'m',href:'./X.pdf'}],
 wed:[
-{cls:'m l',href:'./Precalculus/Lecture/02_differentiation(1).pdf'},
+{cls:'m l',href:'./Precalculus/Lecture/02_differentiation.pdf'},
 {cls:'m',href:'./X.pdf'}],},
 2:{
 sat:[
