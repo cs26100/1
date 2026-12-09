@@ -7,26 +7,20 @@ import { clearAppCaches, getStaticHexId } from '../core/utils.js';
 import { goToWood, pushNavigationState, goToMapEnd } from '../core/navigation.js';
 import { GROUP_ACCESS } from '../groups-data.js';
 
-// دالة إضافة/إزالة علامة القفل بناءً على رقم المستخدم
 export function applyGroupLocks() {
     const currentHex = getStaticHexId();
-    
+
     document.querySelectorAll('.group-btn').forEach(btn => {
         const group = btn.getAttribute('data-group');
         const allowedList = GROUP_ACCESS[group];
-        
-        // المجموعة مقفولة لو ليها قائمة مسموحين ورقم المستخدم مش موجود فيها
         const isLocked = Array.isArray(allowedList) && !allowedList.includes(currentHex);
-        
-        // إزالة القفل القديم إن وجد
+
         btn.querySelector('.group-lock')?.remove();
         btn.classList.toggle('locked', isLocked);
 
-        // إضافة القفل لو المجموعة مقفولة
         if (isLocked) {
             const lock = document.createElement('div');
             lock.className = 'group-lock';
-            // كود SVG لرسم القفل
             lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
             btn.appendChild(lock);
         }
@@ -43,7 +37,6 @@ export function setupGroupChangeButton() {
                 groupSelectionScreen.classList.remove('hidden');
                 groupSelectionScreen.style.display = 'flex';
             }
-            // تحديث الأقفال عند فتح الشاشة
             applyGroupLocks();
             goToWood();
             pushNavigationState(NAV_STATE.GROUP_SELECTION);
@@ -52,25 +45,39 @@ export function setupGroupChangeButton() {
 }
 
 export function setupGroupSelectionButtons() {
-    // تحديث الأقفال أول ما الموقع يفتح
     applyGroupLocks();
 
     document.querySelectorAll('.group-btn').forEach(btn => {
-        btn.addEventListener('click', function () {
+        // ✅ منع تكرار المستمعين لو الدالة اتنادت أكتر من مرة
+        if (btn.dataset.wired === '1') return;
+        btn.dataset.wired = '1';
+
+        btn.addEventListener('click', async function () {
             const group = this.getAttribute('data-group');
             const currentHex = getStaticHexId();
             const allowedList = GROUP_ACCESS[group];
-            
-            // التحقق من الصلاحية عند الضغط
+
             if (Array.isArray(allowedList) && !allowedList.includes(currentHex)) {
                 alert(`🔒 هذه المجموعة مقفلة.\n\nرقمك (HEX ID): ${currentHex}\n\nتواصل مع المسؤول لتفعيل رقمك والدخول لهذه المجموعة.`);
-                return; // إيقاف العملية
+                return;
             }
 
             console.log('👆 تم اختيار المجموعة:', group);
-            import('../core/group-loader.js').then(({ initializeGroup }) => {
-                initializeGroup(group);
-            });
+
+            // ✅ محاولة الفتح السريع أولاً (لو فيه كاش)، وإلا المسار العادي
+            try {
+                const mod = await import('../core/group-loader.js');
+                let fastOk = false;
+                if (typeof mod.initializeGroupFast === 'function') {
+                    fastOk = await mod.initializeGroupFast(group);
+                }
+                if (!fastOk) {
+                    await mod.initializeGroup(group);
+                }
+            } catch (err) {
+                console.error('❌ فشل تحميل المجموعة:', err);
+                alert('⚠️ تعذر تحميل المجموعة — حاول مرة تانية');
+            }
         });
     });
 }
@@ -100,7 +107,7 @@ export function setupResetButton() {
             const staticHexId = getStaticHexId();
             localStorage.clear();
             sessionStorage.clear();
-            
+
             if (staticHexId) {
                 localStorage.setItem('static_hex_id', staticHexId);
             }

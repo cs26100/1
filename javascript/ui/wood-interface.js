@@ -22,25 +22,22 @@ import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
 // ---------- الامتدادات المسموح بعرضها --------
 const ALLOWED_EXTENSIONS = [
-    'pdf', 
+    'pdf',
     'png', 'jpg', 'jpeg', 'webp', 'gif', 'heic',
-    'mp3', 'wav', 'm4a', 'aac', 'ogg', 
-    'mp4', 'webm', 
+    'mp3', 'wav', 'm4a', 'aac', 'ogg',
+    'mp4', 'webm',
     'pptx', 'ppt'
 ];
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
-// ---------- ملفات مستثناة --------------
 const EXCLUDED_FILES = [
     'XXXXXXXXXXX.pdf'
-    // مثال لمسار كامل: 'arabic/unknown.pdf'
 ];
 
 const isExcludedFile = (path) => {
     const normalizedPath = path.replace(/^\.\//, '').toLowerCase();
     const fileName = path.split('/').pop().toLowerCase();
-
     return EXCLUDED_FILES.some(excluded => {
         const cleanExcluded = excluded.replace(/^\.\//, '').toLowerCase();
         return normalizedPath === cleanExcluded || fileName === cleanExcluded;
@@ -57,6 +54,7 @@ const isImageFile = (path) => {
     const ext = path.split('.').pop().toLowerCase();
     return IMAGE_EXTENSIONS.includes(ext);
 };
+
 // ---------- معرض الصور (Lightbox) ----------
 let currentImageLightbox = null;
 
@@ -157,24 +155,22 @@ export async function updateWoodInterface() {
 
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
-    // ✅ إذا فشل جلب شجرة الملفات، نعرض الزر العملاق للاعتذار وإعادة المحاولة
+    // ✅ شبكة الأمان: فشل جلب الشجرة و مفيش ملفات محلية
     if (globalFileTree.length === 0 && query === '') {
         const errorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         errorGroup.setAttribute("class", "api-error-group");
         errorGroup.style.cursor = "pointer";
 
-        // الخلفية العملاقة
         const errorRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         errorRect.setAttribute("x", "120");
         errorRect.setAttribute("y", "250");
         errorRect.setAttribute("width", "780");
-        errorRect.setAttribute("height", "1000"); 
+        errorRect.setAttribute("height", "1000");
         errorRect.setAttribute("rx", "15");
         errorRect.style.fill = "#1a1a1a";
         errorRect.style.stroke = "#ff5252";
         errorRect.style.strokeWidth = "4";
-        
-        // أيقونة التحذير
+
         const warningIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
         warningIcon.setAttribute("x", "510");
         warningIcon.setAttribute("y", "550");
@@ -182,7 +178,6 @@ export async function updateWoodInterface() {
         warningIcon.style.fontSize = "80px";
         warningIcon.textContent = "⚠️";
 
-        // نص الاعتذار
         const errorText = document.createElementNS("http://www.w3.org/2000/svg", "text");
         errorText.setAttribute("x", "510");
         errorText.setAttribute("y", "650");
@@ -202,7 +197,6 @@ export async function updateWoodInterface() {
         subText.style.fontFamily = "Arial, sans-serif";
         subText.textContent = "تعذر جلب قائمة الملفات. يرجى المحاولة مرة أخرى.";
 
-        // زر إعادة المحاولة
         const refreshBtnRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         refreshBtnRect.setAttribute("x", "260");
         refreshBtnRect.setAttribute("y", "800");
@@ -230,30 +224,24 @@ export async function updateWoodInterface() {
         errorGroup.appendChild(refreshBtnRect);
         errorGroup.appendChild(refreshBtnText);
 
-        // حدث الضغط: يجلب الملفات ويحدث الواجهة دون إعادة تحميل الصفحة
         errorGroup.addEventListener('click', async (e) => {
             e.stopPropagation();
-            
-            // تغيير النص لإظهار حالة التحميل
+
             errorText.textContent = "⏳ جاري جلب الملفات...";
             errorText.setAttribute("fill", "#ffca28");
             subText.textContent = "يرجى الانتظار قليلاً";
             refreshBtnText.textContent = "⏳ جاري التحديث...";
 
-            // إعادة جلب الشجرة وتحديث الواجهة
             await refreshGlobalTree();
-            
-            // استدعاء الدالة من جديد لترسم الملفات (أو تظهر الخطأ مجدداً لو فشلت)
             updateWoodInterface();
         });
 
         dynamicGroup.appendChild(errorGroup);
-        return; // إيقاف باقي الكود لأننا لا نملك ملفات لنرسمها
+        return;
     }
 
     if (currentFolder === "") {
         backBtnText.textContent = "➡️ إلى الخريطة ➡️";
-        // المكدّس فاضي (مفيش حالة خالص) بس: نضمن إن فيه حالة WOOD_VIEW. من غير مسح لحالات تانية (الخريطة / المعاينة)
         if (!getCurrentNavigationState()) {
             pushNavigationState(NAV_STATE.WOOD_VIEW, { folder: "" });
         }
@@ -356,7 +344,6 @@ export async function updateWoodInterface() {
     const scrollContainerGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollContainerGroup.setAttribute("class", "scroll-container-group");
 
-    // بنشيل clipPaths الإطار وكروت الصور (imgclip-*) — الأخيرة كانت بتتراكم في <defs> مع كل إعادة رسم
     const oldClips = mainSvg.querySelectorAll('clipPath[id^="window-clip"], clipPath[id^="imgclip-"]');
     oldClips.forEach(clip => clip.remove());
 
@@ -368,7 +355,7 @@ export async function updateWoodInterface() {
     clipRect.setAttribute("x", "120");
     clipRect.setAttribute("y", "250");
     clipRect.setAttribute("width", "780");
-    clipRect.setAttribute("height", "2101"); 
+    clipRect.setAttribute("height", "2101");
     clipRect.setAttribute("rx", "15");
 
     clipPath.appendChild(clipRect);
@@ -442,7 +429,7 @@ export async function updateWoodInterface() {
             } else if (isImage) {
                 x = 120;
                 width = 780;
-                height = 200; 
+                height = 200;
             } else {
                 const isLeftColumn = fileRowCounter % 2 === 0;
                 x = isLeftColumn ? 120 : 550;
@@ -491,7 +478,7 @@ export async function updateWoodInterface() {
                     const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
                     const imageUrl = `${RAW_CONTENT_BASE}${encodedPath}`;
                     const cardUrl = getThumbUrl(item.path) || imageUrl;
-                    
+
                     const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + "..." : cleanName;
 
                     const imgClipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
@@ -606,7 +593,7 @@ export async function updateWoodInterface() {
                         clearTimeout(lpTimer);
                         if (!lpTriggered && Date.now() - tStart < 500) {
                             e.stopPropagation();
-                            if (e.cancelable) e.preventDefault(); 
+                            if (e.cancelable) e.preventDefault();
                             resetBrowserZoom();
                             openImageLightbox(imageUrl, cleanName);
                         }
@@ -639,11 +626,11 @@ export async function updateWoodInterface() {
 
                     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
                     t.setAttribute("x", x + (width / 2));
-t.setAttribute("y", y + (height / 2) + 7);
+                    t.setAttribute("y", y + (height / 2) + 7);
                     t.setAttribute("text-anchor", "middle");
                     t.setAttribute("fill", "white");
                     t.style.fontWeight = "bold";
-t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
+                    t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
                     t.style.fontFamily = "Arial, sans-serif";
                     t.style.pointerEvents = "none";
 
@@ -707,7 +694,7 @@ t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
                                 setCurrentFolder(item.path);
                                 updateWoodInterface();
                             } else {
-                                smartOpen(item);   // بيصفّر الزوم بنفسه (المتصفح: نافذة الفتح، التطبيق: لحظة الرجوع)
+                                smartOpen(item);
                             }
                         }
                     });
@@ -748,11 +735,54 @@ t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
         }
     }
 
+    // ✅ رسالة "لا توجد نتائج" لو البحث مش لاقي حاجة
+    const noResultsShown = (itemsAdded === 0 && query !== '');
+    if (noResultsShown) {
+        const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        noResultsGroup.setAttribute("class", "no-results-group");
+
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        icon.setAttribute("x", "510");
+        icon.setAttribute("y", "700");
+        icon.setAttribute("text-anchor", "middle");
+        icon.style.fontSize = "100px";
+        icon.style.pointerEvents = "none";
+        icon.textContent = "🔍";
+
+        const mainText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        mainText.setAttribute("x", "510");
+        mainText.setAttribute("y", "820");
+        mainText.setAttribute("text-anchor", "middle");
+        mainText.setAttribute("fill", "#ffca28");
+        mainText.style.fontSize = "32px";
+        mainText.style.fontWeight = "bold";
+        mainText.style.fontFamily = "Arial, sans-serif";
+        mainText.style.pointerEvents = "none";
+        mainText.textContent = "لا توجد ملفات تطابق البحث";
+
+        const subText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        subText.setAttribute("x", "510");
+        subText.setAttribute("y", "880");
+        subText.setAttribute("text-anchor", "middle");
+        subText.setAttribute("fill", "#888");
+        subText.style.fontSize = "22px";
+        subText.style.fontFamily = "Arial, sans-serif";
+        subText.style.pointerEvents = "none";
+        const queryDisplay = searchInput ? searchInput.value : '';
+        subText.textContent = `"${queryDisplay.length > 30 ? queryDisplay.substring(0, 27) + '...' : queryDisplay}"`;
+
+        noResultsGroup.appendChild(icon);
+        noResultsGroup.appendChild(mainText);
+        noResultsGroup.appendChild(subText);
+        scrollContent.appendChild(noResultsGroup);
+        yPosition += 200;
+    }
+
     yPosition += BOTTOM_PADDING;
     const totalContentHeight = yPosition - 250;
-    const needsScroll = totalContentHeight > 2101; 
+    const needsScroll = totalContentHeight > 2101;
 
-    if (needsScroll) {
+    if (needsScroll || noResultsShown) {
         const nameInputGroup = dynamicGroup.querySelector('.name-input-group');
         if (nameInputGroup) nameInputGroup.style.display = 'none';
     } else {
@@ -762,7 +792,7 @@ t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
     scrollContainerGroup.appendChild(separatorGroup);
     scrollContainerGroup.appendChild(scrollContent);
 
-    const maxScroll = Math.max(0, totalContentHeight - 2101); 
+    const maxScroll = Math.max(0, totalContentHeight - 2101);
     addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight);
 
     dynamicGroup.appendChild(scrollContainerGroup);
@@ -930,7 +960,7 @@ export function preventInteractionWhenHidden() {
     console.log('✅ إصلاح زر العين 👁️ نشط');
 }
 
-// ---------- تهيئة واجهة الخشب وربط الأحداث ----------
+// ---------- تهيئة واجهة الخشب ----------
 export function initWoodUI() {
     setupGroupChangeButton();
     setupGroupSelectionButtons();
@@ -945,7 +975,7 @@ export function initWoodUI() {
     setupEyeToggleSystem();
 }
 
-// ---------- زر الرجوع: مستوى واحد لفوق في شجرة الملفات + الصورة المكبّرة ----------
+// ---------- زر الرجوع ----------
 export function goUpOneFolder() {
     if (!currentFolder) return false;
     const parts = currentFolder.split('/');

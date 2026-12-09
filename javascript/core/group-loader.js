@@ -13,31 +13,41 @@ let loadingProgress = { totalSteps: 0, completedSteps: 0, currentPercentage: 0 }
 
 const TREE_TIMEOUT_MS = 8000;
 const TREE_CACHE_KEY = 'cs26_tree_cache';
+const TREE_ETAG_KEY = 'cs26_tree_etag';
+const TREE_BACKOFF_KEY = 'cs26_api_backoff_until';
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const TREE_REFRESH_DEBOUNCE_MS = 3000;
+const TREE_MAX_AGE_MS = 5 * 60 * 1000;   // 5 دقائق قبل ما نعتبر الكاش "قديم"
 
 let treePromise = null;
 let lastRefreshRequest = 0;
-let bootMode = 'normal';            // 'normal' = شاشة تحميل | 'fast' = عرض فوري
-let loadSessionId = 0;              // ✅ يمنع تسريب أحداث loadImages القديمة
+let bootMode = 'normal';
+let loadSessionId = 0;
 let lastUserInteractionAt = Date.now();
+let apiBackoffUntil = (() => {
+    try { return parseInt(localStorage.getItem(TREE_BACKOFF_KEY) || '0', 10) || 0; }
+    catch (e) { return 0; }
+})();
 
-// تتبع آخر تفاعل (عشان مانعملش إعادة رسم وهو بيتصفح)
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
     document.addEventListener('touchstart', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
 }
 
 // ---------- الكاش ----------
-function getCachedTree() {
+function getCachedTreeWithAge() {
     try {
         const raw = localStorage.getItem(TREE_CACHE_KEY);
-        if (!raw) return null;
-        const { data } = JSON.parse(raw);
-        if (Array.isArray(data) && data.length > 0) return data;
+        if (!raw) return { data: null, ageMs: Infinity };
+        const { data, time } = JSON.parse(raw);
+        if (Array.isArray(data) && data.length > 0) {
+            return { data, ageMs: Date.now() - (time || 0) };
+        }
     } catch (e) { }
-    return null;
+    return { data: null, ageMs: Infinity };
 }
+
+function getCachedTree() { return getCachedTreeWithAge().data; }
 
 function saveTreeToCache(tree) {
     try { localStorage.setItem(TREE_CACHE_KEY, JSON.stringify({ data: tree, time: Date.now() })); } catch (e) { }
@@ -52,7 +62,6 @@ function isSameTree(a, b) {
     return true;
 }
 
-// الشجرة من الملفات اللي على الجهاز (لو الكاش فاضي والنت مقطوع)
 function buildTreeFromLocalFiles() {
     try {
         const raw = localStorage.getItem(LOCAL_FILES_KEY);
@@ -70,15 +79,15 @@ export function fetchGlobalTree({ force = false } = {}) {
     if (globalFileTree.length > 0 && !force) return Promise.resolve({ ok: true, changed: false });
 
     if (!force) {
-        const cached = getCachedTree();
+        const { data: cached, ageMs } = getCachedTreeWithAge();
         if (cached) {
             if (globalFileTree.length === 0) {
                 setGlobalFileTree(cached);
                 console.log("⚡ شجرة الملفات من الكاش المحلي");
             }
-            // refresh صامت في الخلفية
+            // Background refresh فقط لو الكاش قديم + احترام throttle
             const now = Date.now();
-            if (now - lastRefreshRequest > TREE_REFRESH_DEBOUNCE_MS) {
+            if (ageMs > TREE_MAX_AGE_MS && now - lastRefreshRequest > TREE_REFRESH_DEBOUNCE_MS) {
                 lastRefreshRequest = now;
                 loadGlobalTree().catch(() => {});
             }
@@ -102,20 +111,69 @@ export function fetchGlobalTree({ force = false } = {}) {
     });
 }
 
+// ريفريش يدوي — بيتجاوز الـ backoff والكاش
 export function refreshGlobalTree() {
     treePromise = null;
     setGlobalFileTree([]);
-    try { localStorage.removeItem(TREE_CACHE_KEY); } catch (e) { }
+    apiBackoffUntil = 0;
+    try {
+        localStorage.removeItem(TREE_CACHE_KEY);
+        localStorage.removeItem(TREE_ETAG_KEY);
+        localStorage.removeItem(TREE_BACKOFF_KEY);
+    } catch (e) { }
     return loadGlobalTree();
 }
 
 async function loadGlobalTree() {
+    // offline — نستخدم الكاش
+    if (typeof navigator !== 'undefined' && !navigator.onLine && globalFileTree.length > 0) {
+        return { ok: true, changed: false, offline: true };
+    }
+
+    // rate limit backoff (silent)
+    if (Date.now() < apiBackoffUntil) {
+        return { ok: false, changed: false, backoff: true };
+    }
+
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TREE_TIMEOUT_MS);
 
     try {
-        const response = await fetch(TREE_API_URL, { signal: controller.signal, cache: 'no-store' });
+        const headers = {};
+        let cachedEtag = null;
+        try { cachedEtag = localStorage.getItem(TREE_ETAG_KEY); } catch (e) {}
+        if (cachedEtag) headers['If-None-Match'] = cachedEtag;
+
+        const response = await fetch(TREE_API_URL, {
+            signal: controller.signal,
+            cache: 'no-store',
+            headers
+        });
+
+        // مراقبة rate limit
+        try {
+            const remaining = parseInt(response.headers.get('X-RateLimit-Remaining') || '100', 10);
+            if (remaining < 5) {
+                const resetAt = parseInt(response.headers.get('X-RateLimit-Reset') || '0', 10) * 1000;
+                apiBackoffUntil = Math.min(resetAt || (Date.now() + 3600000), Date.now() + 3600000);
+                try { localStorage.setItem(TREE_BACKOFF_KEY, String(apiBackoffUntil)); } catch (e) {}
+                console.warn(`⚠️ GitHub rate limit قريب — backoff حتى ${new Date(apiBackoffUntil).toLocaleTimeString()}`);
+            }
+        } catch (e) {}
+
+        // 304 = لم يتغير
+        if (response.status === 304) {
+            console.log('✅ شجرة الملفات لم تتغير (304)');
+            return { ok: true, changed: false };
+        }
+
         if (!response.ok) throw new Error(`API status ${response.status}`);
+
+        // حفظ ETag
+        try {
+            const etag = response.headers.get('ETag');
+            if (etag) localStorage.setItem(TREE_ETAG_KEY, etag);
+        } catch (e) {}
 
         const data = await response.json();
         if (data.tree && data.tree.length > 0) {
@@ -229,7 +287,7 @@ export async function loadGroupSVG(groupLetter) {
     }
 }
 
-// ---------- التحميل العادي (شاشة تحميل) ----------
+// ---------- التحميل العادي ----------
 export async function initializeGroup(groupLetter) {
     bootMode = 'normal';
     saveSelectedGroup(groupLetter);
@@ -251,7 +309,7 @@ export async function initializeGroup(groupLetter) {
     await loadImages();
 }
 
-// ---------- التحميل السريع (بدون شاشة تحميل) ----------
+// ---------- التحميل السريع ----------
 export async function initializeGroupFast(groupLetter) {
     const cachedTree = getCachedTree();
     const localFiles = buildTreeFromLocalFiles();
@@ -386,7 +444,6 @@ function showMissingImageNotice(imageEl, triedPaths) {
     imageEl.insertAdjacentElement('afterend', t);
 }
 
-// ✅ إصلاح race condition: loadSessionId + التقاط bootMode محلياً
 export async function loadImages() {
     const sessionId = ++loadSessionId;
     const localBootMode = bootMode;
@@ -413,7 +470,7 @@ export async function loadImages() {
         const img = new Image();
 
         img.onload = () => {
-            if (sessionId !== loadSessionId) return;   // ← جلسة قديمة: تجاهل
+            if (sessionId !== loadSessionId) return;
             si.setAttribute('href', img.src);
             si.removeAttribute('data-src');
             loadedCount++;

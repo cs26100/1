@@ -3,7 +3,7 @@
 // =============================================
 // (watch-cache.sh بيراقب السطر ده)
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v85';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v84';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -136,6 +136,14 @@ function precacheAll() {
         await Promise.all(urlsToCache.map(async url => {
             const fileName = url.split('/').pop() || 'index.html';
             try {
+                // ✅ Skip if already cached (same cache version = same files)
+                const existing = await cache.match(url);
+                if (existing) {
+                    done++;
+                    broadcast({ type: 'PRECACHE_PROGRESS', done, total, file: fileName, cached: true });
+                    return;
+                }
+
                 const request = new Request(url, { cache: 'reload' });
                 const response = await fetch(request);
                 if (response.ok) await cache.put(request, response);
@@ -196,6 +204,12 @@ self.addEventListener('activate', event => {
 
 async function staleWhileRevalidate(event) {
     const request = event.request;
+
+    // ✅ لو الصفحة طلبت reload صريح، نروح للشبكة مباشرة
+    if (request.cache === 'reload') {
+        return fetch(request).catch(async () => (await caches.match(request)) || offlineResponse(request));
+    }
+
     const cached = await caches.match(request);
 
     const update = fetch(request).then(response => {
@@ -350,4 +364,4 @@ self.addEventListener('message', event => {
     }
 });
 
-console.log(`%c✅ Service Worker v3.1 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
+console.log(`%c✅ Service Worker v3.2 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');

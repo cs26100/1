@@ -14,6 +14,9 @@ const PDFJS_BASE = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSIO
 const PDFJS_CMAPS = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/cmaps/`;
 let pdfJsPromise = null;
 
+// ✅ يتتبع تحميل PDF الجاري عشان نقدر نلغيه
+let currentLoadingTask = null;
+
 export function ensurePdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     if (!pdfJsPromise) {
@@ -35,16 +38,28 @@ export function ensurePdfJs() {
     return pdfJsPromise;
 }
 
+function abortCurrentLoading() {
+    if (!currentLoadingTask) return;
+    try { currentLoadingTask.destroy(); } catch (e) {}
+    currentLoadingTask = null;
+}
+
 async function loadPdfDocument(url) {
     const pdfjs = await ensurePdfJs();
-    return pdfjs.getDocument({
+    const loadingTask = pdfjs.getDocument({
         url: url,
         cMapUrl: PDFJS_CMAPS,
         cMapPacked: true,
         disableRange: true,
         disableStream: true,
         disableAutoFetch: true
-    }).promise;
+    });
+    currentLoadingTask = loadingTask;
+    try {
+        return await loadingTask.promise;
+    } finally {
+        if (currentLoadingTask === loadingTask) currentLoadingTask = null;
+    }
 }
 
 function loadImage(url) {
@@ -130,6 +145,8 @@ export async function showPDFPreview(item) {
                 return;
             }
             pdf = await loadPdfDocument(url);
+            if (!pdf) return;   // تم الإلغاء
+
             console.log('📄 PDF محمل:', pdf.numPages, 'صفحة');
 
             const page = await pdf.getPage(1);
@@ -180,6 +197,8 @@ export async function showPDFPreview(item) {
 
     } catch (error) {
         if (token !== previewToken) return;
+        // لو الخطأ بسبب destroy() من closePDFPreview → تجاهل
+        if (error && /destroyed|cancell?ed/i.test(String(error.message || error.name))) return;
         console.error('❌ خطأ في المعاينة:', error);
         if (loading) {
             loading.textContent = error && error.name === 'MissingPDFException' ? '❌ الملف غير موجود' : '❌ فشل تحميل المعاينة';
@@ -195,12 +214,15 @@ export async function showPDFPreview(item) {
         canvas.parentNode.appendChild(errorMsg);
         if (loading) loading.classList.add('hidden');
     } finally {
-        if (pdf) pdf.destroy();
+        if (pdf && typeof pdf.destroy === 'function') {
+            try { pdf.destroy(); } catch (e) {}
+        }
     }
 }
 
 export function closePDFPreview() {
     previewToken++;
+    abortCurrentLoading();   // ✅ إلغاء تحميل PDF الجاري (لو موجود)
     const popup = document.getElementById('pdf-preview-popup');
     const canvas = document.getElementById('preview-canvas');
 
@@ -278,6 +300,7 @@ export function showOpenOptions(item) {
                         return;
                     }
                     pdf = await loadPdfDocument(url);
+                    if (!pdf) return;
                     const page = await pdf.getPage(1);
                     if (token !== methodToken) return;
                     const viewport = page.getViewport({ scale: 1.5 });
@@ -300,10 +323,13 @@ export function showOpenOptions(item) {
                 canvas.style.display = 'block';
             } catch (error) {
                 if (token !== methodToken) return;
+                if (error && /destroyed|cancell?ed/i.test(String(error.message || error.name))) return;
                 console.error('❌ خطأ في المعاينة المصغرة:', error);
                 if (loading) loading.textContent = previewErrorMessage(error);
             } finally {
-                if (pdf) pdf.destroy();
+                if (pdf && typeof pdf.destroy === 'function') {
+                    try { pdf.destroy(); } catch (e) {}
+                }
             }
         })();
     }
@@ -311,6 +337,7 @@ export function showOpenOptions(item) {
 
 export function closeOpenOptions() {
     methodToken++;
+    abortCurrentLoading();   // ✅ إلغاء أي تحميل PDF جاري
     const popup = document.getElementById('open-method-popup');
     if (popup) {
         popup.classList.add('hidden');
@@ -400,8 +427,6 @@ export async function openOnDevice(item) {
         const result = await syncAndOpenFile(item.path);
         if (result.ok) {
             hideToast();
-            // ✅ إصلاح: resetBrowserZoomOnReturn كانت غير معرّفة → ReferenceError
-            //    → كل فتح ملف في APK كان بيطلع "تعذر فتح الملف" رغم نجاح الفتح
             restoreZoomAfterReturn();
             if (typeof trackSvgOpen === 'function') trackSvgOpen(item.path);
         } else {
@@ -415,7 +440,6 @@ export async function openOnDevice(item) {
     }
 }
 
-// الضغطة على ملف: التطبيق بيفتحه من الجهاز، والمتصفح بيعرض شاشة اختيار الفتح
 export function smartOpen(item) {
     if (!item || !item.path) return;
     if (isNativeApp()) {

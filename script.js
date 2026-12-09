@@ -8,6 +8,25 @@ import { initPDFViewer } from './javascript/ui/pdf-viewer.js';
 import { initializeGroup } from './javascript/core/group-loader.js';
 import { resetBrowserZoom, setupMouseWheelZoom } from './javascript/core/utils.js';
 
+// ✅ معالجات أخطاء عالمية (للتشخيص + التتبع)
+window.addEventListener('error', (e) => {
+    console.error('🔴 Unhandled error:', e.error || e.message);
+    try {
+        if (typeof UserTracker !== 'undefined' && UserTracker?.logActivity) {
+            UserTracker.logActivity('JS Error', { message: String(e.message || '').slice(0, 200) });
+        }
+    } catch (_) {}
+});
+
+window.addEventListener('unhandledrejection', (e) => {
+    console.error('🔴 Unhandled rejection:', e.reason);
+    try {
+        if (typeof UserTracker !== 'undefined' && UserTracker?.logActivity) {
+            UserTracker.logActivity('JS Rejection', { message: String(e.reason?.message || e.reason || '').slice(0, 200) });
+        }
+    } catch (_) {}
+});
+
 const loadUpdater = () => import('./javascript/core/update-checker.js');
 document.getElementById('update-btn')?.addEventListener('click', () => {
     loadUpdater().then(({ checkForUpdates }) => checkForUpdates());
@@ -33,16 +52,23 @@ function ensureGroupButtonsWired() {
     document.querySelectorAll('.group-btn').forEach(btn => {
         if (btn.dataset.wired === '1') return;
         btn.dataset.wired = '1';
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
             const group = btn.getAttribute('data-group');
             if (!group) return;
             console.log('👆 اختيار مجموعة (fallback):', group);
-            import('./javascript/core/group-loader.js')
-                .then(m => m.initializeGroup(group))
-                .catch(err => {
-                    console.error('❌ initializeGroup:', err);
-                    showToast('⚠️ فشل تحميل المجموعة — حاول مرة تانية');
-                });
+            try {
+                const m = await import('./javascript/core/group-loader.js');
+                let fastOk = false;
+                if (typeof m.initializeGroupFast === 'function') {
+                    fastOk = await m.initializeGroupFast(group);
+                }
+                if (!fastOk) {
+                    await m.initializeGroup(group);
+                }
+            } catch (err) {
+                console.error('❌ initializeGroup:', err);
+                showToast('⚠️ فشل تحميل المجموعة — حاول مرة تانية');
+            }
         });
     });
 }
@@ -69,13 +95,11 @@ async function autoLoadLastGroup() {
     try {
         const mod = await import('./javascript/core/group-loader.js');
 
-        // ✅ المسار السريع أولاً: عرض فوري بدون loading screen
+        // ✅ المسار السريع أولاً
         let fastOk = false;
         if (typeof mod.initializeGroupFast === 'function') {
             fastOk = await mod.initializeGroupFast(savedGroup);
         }
-
-        // مفيش كاش → المسار العادي (بالتحميل)
         if (!fastOk) {
             await mod.initializeGroup(savedGroup);
         }
