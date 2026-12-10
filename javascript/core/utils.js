@@ -1,13 +1,8 @@
-// ============================================
+// ====================================
 // utils.js - دوال مساعدة عامة (النسخة النهائية الشاملة)
-// ============================================
-
+// ====================================
 import { translationMap, RAW_CONTENT_BASE, THUMBS_DIR, SUBJECT_FOLDERS } from './config.js';
-import { thumbIndex } from './state.js';
-
-// ------------------------------
-// 1. توليد كود HEX فريد بناءً على الجهاز والوقت
-// ------------------------------
+import { thumbIndex, globalFileTree } from './state.js';
 export function getStaticHexId() {
     try {
         const urlHex = new URLSearchParams(location.search).get('hex');
@@ -373,9 +368,12 @@ export function getThumbUrl(path) {
 export function rawFileUrl(path) {
     const clean = String(path || '').trim();
     if (/^https?:\/\//i.test(clean)) return clean;
-    return RAW_CONTENT_BASE + clean.replace(/^(\.?\/)+/, '').split('/').map(encodeURIComponent).join('/');
+    
+    const url = RAW_CONTENT_BASE + clean.replace(/^(\.?\/)+/, '').split('/').map(encodeURIComponent).join('/');
+    const entry = globalFileTree.find(e => e.type === 'blob' && e.path === clean);
+    const sha = entry ? entry.sha : null;
+    return sha ? `${url}?v=${sha.slice(0, 8)}` : url;
 }
-
 // ------------------------------
 // 11. مسح الكاش — مع fallback قوي
 // ------------------------------

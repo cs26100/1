@@ -375,6 +375,15 @@ function scheduleBackgroundSync(groupLetter) {
         try {
             const result = await fetchGlobalTree({ force: true });
 
+            if (result && result.ok) {
+                // ✅ مسح الملفات القديمة من الجهاز (لو التطبيق APK)
+                import('../features/sync-local.js').then(({ isNativeApp, pruneUnusedFiles }) => {
+                    if (isNativeApp()) {
+                        pruneUnusedFiles().catch(() => {});
+                    }
+                });
+            }
+
             if (result && result.changed) {
                 const idleMs = Date.now() - lastUserInteractionAt;
                 if (idleMs > 3000) {
@@ -417,7 +426,6 @@ function scheduleBackgroundSync(groupLetter) {
         await run();
     }, 1000);
 }
-
 // ---------- تحميل الصور ----------
 function showMissingImageNotice(imageEl, triedPaths) {
     const parent = imageEl.parentNode;

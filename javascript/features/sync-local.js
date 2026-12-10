@@ -1,6 +1,6 @@
-// ============================================
+// ====================================
 // sync-local.js - تنزيل الملف على الجهاز وفتحه بتطبيق PDF (تطبيق الـ APK فقط)
-// ============================================
+// ====================================
 import { RAW_CONTENT_BASE } from '../core/config.js';
 import { globalFileTree } from '../core/state.js';
 
@@ -137,7 +137,31 @@ async function openLocalFile(uri) {
     console.error('❌ فتح الملف:', lastError);
     return { ok: false, message: 'الملف اتحفظ على الجهاز بس معرفتش أفتحه تلقائيًا. دوّر عليه في تطبيق الملفات (Android/data ← CS26).' };
 }
+export async function pruneUnusedFiles() {
+    const Filesystem = getPlugin('Filesystem');
+    if (!Filesystem) return;
+    
+    if (!globalFileTree || globalFileTree.length === 0) return; 
+    
+    const index = readIndex();
+    const repoPaths = new Set(globalFileTree.map(f => f.path));
+    let changed = false;
 
+    for (const path of Object.keys(index)) {
+        if (!repoPaths.has(path)) {
+            const relPath = `${LOCAL_ROOT}/${path}`;
+            try {
+                await Filesystem.deleteFile({ path: relPath, directory: DIRECTORY });
+                console.log(`🗑️ تم مسح ملف قديم من الجهاز: ${path}`);
+            } catch (e) {
+                // الملف مش موجود أصلاً، تجاهل
+            }
+            delete index[path];
+            changed = true;
+        }
+    }
+    if (changed) writeIndex(index);
+}
 export async function syncAndOpenFile(path) {
     if (!isNativeApp()) return { ok: false, message: 'الميزة دي متاحة في تطبيق الأندرويد بس.' };
 

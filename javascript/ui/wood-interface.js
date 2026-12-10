@@ -313,6 +313,46 @@ function openImageLightbox(imageSrc, fileName) {
     };
 }
 
+// ✅ مسح الكاش القديم من المتصفح (Service Worker)
+async function cleanStaleSWCache() {
+    if (!('caches' in window) || globalFileTree.length === 0) return;
+    try {
+        const allCaches = await caches.keys();
+        const contentCacheName = allCaches.find(n => n === CONTENT_CACHE_NAME || n.endsWith('-content'));
+        if (!contentCacheName) return;
+        
+        const cache = await caches.open(contentCacheName);
+        const requests = await cache.keys();
+        
+        for (const req of requests) {
+            try {
+                const url = new URL(req.url);
+                if (url.hostname === 'raw.githubusercontent.com') {
+                    const parts = url.pathname.split('/').filter(Boolean);
+                    if (parts.length >= 4) {
+                        const filePath = parts.slice(3).map(decodeURIComponent).join('/');
+                        const vParam = url.searchParams.get('v');
+                        const entry = globalFileTree.find(e => e.type === 'blob' && e.path === filePath);
+                        
+                        if (entry) {
+                            // لو الملف موجود بس البصمة (SHA) قديمة، نمسحه
+                            if (vParam && entry.sha && !entry.sha.startsWith(vParam) && !filePath.startsWith('thumbs/')) {
+                                await cache.delete(req);
+                                console.log(`🗑️ Removed old cached version: ${filePath}`);
+                            }
+                        } else {
+                            // لو الملف مش موجود في الريبو خالص، نمسحه
+                            if (!filePath.startsWith('thumbs/')) {
+                                await cache.delete(req);
+                                console.log(`🗑️ Removed deleted file from cache: ${filePath}`);
+                            }
+                        }
+                    }
+                }
+            } catch (e) {}
+        }
+    } catch (e) {}
+}
 // ---------- تحديث واجهة الخشب ----------
 export async function updateWoodInterface() {
     ensureNetworkSetup();
@@ -329,6 +369,7 @@ export async function updateWoodInterface() {
         .forEach(el => el.remove());
 
     await fetchGlobalTree();
+cleanStaleSWCache().catch(() => {});
 
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
