@@ -4,7 +4,7 @@
 
 export const REPO_NAME = "1";
 export const APP_TITLE = "CS26";         // ← تم التعديل: كان "Semester 1" (بمسافة = اسم APK غلط)
-export const GITHUB_USER = "se-g";
+export const GITHUB_USER = "cs26100";
 
 export const NEW_API_BASE = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}/contents`;
 export const TREE_API_URL = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}/git/trees/main?recursive=1`;

@@ -3,7 +3,7 @@
   "appName": "CS26 Map",
   "webDir": "www",
   "server": {
-    "url": "https://se-george.github.io/1/",
+    "url": "https://cs26100.github.io/1/",
     "errorPath": "offline.html"
   },
   "android": {

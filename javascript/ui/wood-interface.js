@@ -8,6 +8,8 @@ import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackL
 import { smartOpen } from './pdf-viewer.js';
 import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '../core/state.js';
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
+import { isNativeApp } from '../features/sync-local.js';
+import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
 import { addScrollSystem } from './scroll-system.js';
 import {
     setupGroupChangeButton,
@@ -20,7 +22,7 @@ import {
 } from './ui-controls.js';
 import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
-// ---------- الامتدادات المسموح بعرضها --------
+// ---------- الامتدادات ----------
 const ALLOWED_EXTENSIONS = [
     'pdf',
     'png', 'jpg', 'jpeg', 'webp', 'gif', 'heic',
@@ -31,9 +33,7 @@ const ALLOWED_EXTENSIONS = [
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
-const EXCLUDED_FILES = [
-    'X.pdf'
-];
+const EXCLUDED_FILES = ['XXXXXXXXXXX.pdf'];
 
 const isExcludedFile = (path) => {
     const normalizedPath = path.replace(/^\.\//, '').toLowerCase();
@@ -54,6 +54,81 @@ const isImageFile = (path) => {
     const ext = path.split('.').pop().toLowerCase();
     return IMAGE_EXTENSIONS.includes(ext);
 };
+
+// ============================================
+// 🎨 حالة الملفات المحلية
+// ============================================
+
+const LOCAL_FILES_KEY = 'cs26_local_files';
+const CONTENT_CACHE_NAME = 'semester-1-content';
+const BROWSER_CACHE_MIN_INTERVAL_MS = 500;
+
+let _hasRenderedWood = false;
+let _browserCachedFiles = null;
+let _browserCachedAt = 0;
+let _networkListenerSetup = false;
+
+function ensureNetworkSetup() {
+    if (_networkListenerSetup) return;
+    _networkListenerSetup = true;
+    setupNetworkMonitor();
+    onNetworkChange((online) => {
+        console.log(`🔔 Network changed → ${online ? 'online' : 'offline'} (re-rendering)`);
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+}
+
+function getLocalFilesIndex() {
+    try { return JSON.parse(localStorage.getItem(LOCAL_FILES_KEY) || '{}'); }
+    catch (e) { return {}; }
+}
+
+async function getBrowserCachedFiles() {
+    const now = Date.now();
+    if (_browserCachedFiles && now - _browserCachedAt < BROWSER_CACHE_MIN_INTERVAL_MS) {
+        return _browserCachedFiles;
+    }
+    if (!('caches' in window)) {
+        _browserCachedFiles = new Set();
+        _browserCachedAt = now;
+        return _browserCachedFiles;
+    }
+    try {
+        const allCaches = await caches.keys();
+        const contentCacheName = allCaches.find(n => n === CONTENT_CACHE_NAME || n.endsWith('-content'));
+        if (!contentCacheName) {
+            _browserCachedFiles = new Set();
+            _browserCachedAt = now;
+            return _browserCachedFiles;
+        }
+        const cache = await caches.open(contentCacheName);
+        const requests = await cache.keys();
+        const paths = new Set();
+        for (const req of requests) {
+            try {
+                const url = new URL(req.url);
+                if (url.hostname === 'raw.githubusercontent.com') {
+                    const parts = url.pathname.split('/').filter(Boolean);
+                    if (parts.length >= 4) {
+                        const filePath = parts.slice(3).map(decodeURIComponent).join('/');
+                        paths.add(filePath);
+                    }
+                }
+            } catch (e) { }
+        }
+        _browserCachedFiles = paths;
+        _browserCachedAt = now;
+        return paths;
+    } catch (e) {
+        _browserCachedFiles = new Set();
+        _browserCachedAt = now;
+        return _browserCachedFiles;
+    }
+}
+
+function normalizeRepoPath(p) {
+    return String(p || '').trim().replace(/^(\.?\/)+/, '');
+}
 
 // ---------- معرض الصور (Lightbox) ----------
 let currentImageLightbox = null;
@@ -99,10 +174,7 @@ function openImageLightbox(imageSrc, fileName) {
         border: 2px solid rgba(255,255,255,0.4);
         border-radius: 50%; font-size: 24px; font-weight: bold;
         cursor: pointer; user-select: none;
-        transition: background 0.2s, transform 0.2s;
     `;
-    closeBtn.onmouseenter = () => { closeBtn.style.background = 'rgba(255,255,255,0.3)'; closeBtn.style.transform = 'scale(1.1)'; };
-    closeBtn.onmouseleave = () => { closeBtn.style.background = 'rgba(255,255,255,0.15)'; closeBtn.style.transform = 'scale(1)'; };
 
     const img = document.createElement('img');
     img.src = imageSrc;
@@ -127,7 +199,6 @@ function openImageLightbox(imageSrc, fileName) {
     `;
 
     const close = () => closeImageLightbox();
-
     closeBtn.onclick = close;
     lightbox.onclick = (e) => { if (e.target === lightbox) close(); };
 
@@ -140,6 +211,8 @@ function openImageLightbox(imageSrc, fileName) {
 
 // ---------- تحديث واجهة الخشب ----------
 export async function updateWoodInterface() {
+    ensureNetworkSetup();   // ✅ إعداد مراقب الشبكة (مرة واحدة)
+
     const dynamicGroup = document.getElementById('dynamic-links-group');
     const backBtnText = document.getElementById('back-btn-text');
     const groupBtnText = document.getElementById('group-btn-text');
@@ -155,7 +228,6 @@ export async function updateWoodInterface() {
 
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
-    // ✅ شبكة الأمان: فشل جلب الشجرة و مفيش ملفات محلية
     if (globalFileTree.length === 0 && query === '') {
         const errorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         errorGroup.setAttribute("class", "api-error-group");
@@ -226,17 +298,16 @@ export async function updateWoodInterface() {
 
         errorGroup.addEventListener('click', async (e) => {
             e.stopPropagation();
-
             errorText.textContent = "⏳ جاري جلب الملفات...";
             errorText.setAttribute("fill", "#ffca28");
             subText.textContent = "يرجى الانتظار قليلاً";
             refreshBtnText.textContent = "⏳ جاري التحديث...";
-
             await refreshGlobalTree();
             updateWoodInterface();
         });
 
         dynamicGroup.appendChild(errorGroup);
+        _hasRenderedWood = true;
         return;
     }
 
@@ -272,6 +343,21 @@ export async function updateWoodInterface() {
         groupBtnText.textContent = `Change Group 🔄 ${currentGroup}`;
     }
 
+    // ========== حساب حالة الملفات ==========
+    const localIndex = getLocalFilesIndex();
+    const native = isNativeApp();
+    const browserCached = native ? new Set() : await getBrowserCachedFiles();
+
+    // ✅ استخدام network.js بدل navigator.onLine الأعمى
+    const isOnline = isOnlineNow();
+
+    function isFileDownloaded(repoPath) {
+        const clean = normalizeRepoPath(repoPath);
+        if (!clean) return false;
+        if (native) return clean in localIndex;
+        return clean in localIndex || browserCached.has(clean);
+    }
+
     const folderPrefix = currentFolder ? currentFolder + '/' : '';
     const itemsMap = new Map();
 
@@ -301,19 +387,13 @@ export async function updateWoodInterface() {
 
                 if (isDir && !HIDDEN_FOLDERS.includes(name) && !name.startsWith('.')) {
                     itemsMap.set(name, {
-                        name: name,
-                        type: 'dir',
-                        path: folderPrefix + name,
-                        isSubject: isSubjectItem,
-                        subject: mainSubject
+                        name: name, type: 'dir', path: folderPrefix + name,
+                        isSubject: isSubjectItem, subject: mainSubject
                     });
                 } else if (isValidFile && pathParts.length === 1) {
                     itemsMap.set(name, {
-                        name: name,
-                        type: 'file',
-                        path: item.path,
-                        isSubject: isSubjectItem,
-                        subject: mainSubject
+                        name: name, type: 'file', path: item.path,
+                        isSubject: isSubjectItem, subject: mainSubject
                     });
                 }
             }
@@ -325,19 +405,12 @@ export async function updateWoodInterface() {
     filteredData.sort((a, b) => {
         if (a.isSubject && !b.isSubject) return -1;
         if (!a.isSubject && b.isSubject) return 1;
-
         if (a.isSubject && b.isSubject) {
-            const aSubjectIndex = SUBJECT_FOLDERS.indexOf(a.subject);
-            const bSubjectIndex = SUBJECT_FOLDERS.indexOf(b.subject);
-            if (aSubjectIndex !== bSubjectIndex) {
-                return aSubjectIndex - bSubjectIndex;
-            }
+            const ai = SUBJECT_FOLDERS.indexOf(a.subject);
+            const bi = SUBJECT_FOLDERS.indexOf(b.subject);
+            if (ai !== bi) return ai - bi;
         }
-
-        if (a.type !== b.type) {
-            return a.type === 'dir' ? -1 : 1;
-        }
-
+        if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
         return a.name.localeCompare(b.name);
     });
 
@@ -378,9 +451,7 @@ export async function updateWoodInterface() {
     const itemsBySubject = {};
     filteredData.forEach(item => {
         const subjectKey = item.isSubject ? item.subject : 'other';
-        if (!itemsBySubject[subjectKey]) {
-            itemsBySubject[subjectKey] = [];
-        }
+        if (!itemsBySubject[subjectKey]) itemsBySubject[subjectKey] = [];
         itemsBySubject[subjectKey].push(item);
     });
 
@@ -415,22 +486,14 @@ export async function updateWoodInterface() {
             const isFullWidth = item.type === 'dir' || isImage;
 
             if (isFullWidth && fileRowCounter > 0) {
-                if (fileRowCounter % 2 === 1) {
-                    yPosition += 90;
-                }
+                if (fileRowCounter % 2 === 1) yPosition += 90;
                 fileRowCounter = 0;
             }
 
             let x, width, height;
-            if (item.type === 'dir') {
-                x = 120;
-                width = 780;
-                height = 200;
-            } else if (isImage) {
-                x = 120;
-                width = 780;
-                height = 200;
-            } else {
+            if (item.type === 'dir') { x = 120; width = 780; height = 200; }
+            else if (isImage) { x = 120; width = 780; height = 200; }
+            else {
                 const isLeftColumn = fileRowCounter % 2 === 0;
                 x = isLeftColumn ? 120 : 550;
                 width = 350;
@@ -451,19 +514,14 @@ export async function updateWoodInterface() {
                     const isInsideFolder = f.path.startsWith(item.path + '/');
                     const isValidFile = isSupportedFile(f.path);
                     if (query === "") return isInsideFolder && isValidFile;
-
                     const fileName = f.path.split('/').pop().toLowerCase();
                     const fileArabic = autoTranslate(fileName);
-
                     return isInsideFolder && isValidFile && (
                         normalizeArabic(fileName).includes(query) ||
                         normalizeArabic(fileArabic).includes(query)
                     );
                 }).length;
-
-                if (query !== "" && filteredCount === 0) {
-                    shouldDisplay = false;
-                }
+                if (query !== "" && filteredCount === 0) shouldDisplay = false;
             } else {
                 const arabicName = autoTranslate(cleanName);
                 if (query !== "" &&
@@ -571,9 +629,7 @@ export async function updateWoodInterface() {
                     g.appendChild(nameLabel);
                     g.appendChild(frameRect);
 
-                    let lpTimer = null;
-                    let lpTriggered = false;
-                    let tStart = 0;
+                    let lpTimer = null, lpTriggered = false, tStart = 0;
 
                     g.addEventListener('touchstart', (e) => {
                         tStart = Date.now();
@@ -581,9 +637,7 @@ export async function updateWoodInterface() {
                         lpTimer = setTimeout(() => {
                             lpTriggered = true;
                             if (navigator.vibrate) navigator.vibrate(50);
-                            import('./pdf-viewer.js').then(({ showPDFPreview }) => {
-                                showPDFPreview(item);
-                            }).catch(() => {});
+                            import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(item)).catch(() => {});
                         }, 500);
                     }, { passive: true });
 
@@ -614,14 +668,35 @@ export async function updateWoodInterface() {
                     r.setAttribute("rx", "12");
                     r.setAttribute("class", "list-item");
 
+                    // ============================================
+                    // 🎨 التلوين حسب الحالة (مع إطار أوضح)
+                    // ============================================
+                    let fileState = 'normal';
+
                     if (item.type === 'dir') {
                         r.style.fill = isSubjectSection ? "#8d6e63" : "#5d4037";
                         r.style.stroke = isSubjectSection ? "#ffcc00" : "#fff";
                         r.style.strokeWidth = isSubjectSection ? "3" : "2";
                     } else {
+                        const downloaded = isFileDownloaded(item.path);
                         r.style.fill = "rgba(0,0,0,0.85)";
-                        r.style.stroke = "#fff";
-                        r.style.strokeWidth = "2";
+
+                        if (downloaded) {
+                            // 1️⃣ محمّل → أسود عادي زي ما هو
+                            r.style.stroke = "#fff";
+                            r.style.strokeWidth = "2.5";
+                        } else if (!isOnline) {
+                            // 2️⃣ مش محمّل + مفيش نت → شفاف
+                            r.style.stroke = "rgba(255,255,255,0.25)";
+                            r.style.strokeWidth = "1.5";
+                            r.style.opacity = "0.4";
+                            fileState = 'offline-unavailable';
+                        } else {
+                            // 3️⃣ مش محمّل + فيه نت → إطار أحمر واضح (تحذير استهلاك النت)
+                            r.style.stroke = "#ff5555";
+                            r.style.strokeWidth = "4";
+                            fileState = 'online-warning';
+                        }
                     }
 
                     const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -633,6 +708,11 @@ export async function updateWoodInterface() {
                     t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
                     t.style.fontFamily = "Arial, sans-serif";
                     t.style.pointerEvents = "none";
+
+                    // ✅ النص باهت بس في حالة offline-unavailable
+                    if (fileState === 'offline-unavailable') {
+                        t.style.opacity = "0.4";
+                    }
 
                     if (item.type === 'dir') {
                         const filteredCount = globalFileTree.filter(f => {
@@ -665,9 +745,7 @@ export async function updateWoodInterface() {
                     g.appendChild(r);
                     g.appendChild(t);
 
-                    let longPressTimer = null;
-                    let longPressTriggered = false;
-                    let touchStartTime = 0;
+                    let longPressTimer = null, longPressTriggered = false, touchStartTime = 0;
 
                     g.addEventListener('touchstart', (e) => {
                         touchStartTime = Date.now();
@@ -676,9 +754,7 @@ export async function updateWoodInterface() {
                             longPressTriggered = true;
                             if (item.type === 'file') {
                                 if (navigator.vibrate) navigator.vibrate(50);
-                                import('./pdf-viewer.js').then(({ showPDFPreview }) => {
-                                    showPDFPreview(item);
-                                });
+                                import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(item));
                             }
                         }, 500);
                     }, { passive: true });
@@ -722,9 +798,7 @@ export async function updateWoodInterface() {
                 fileRowCounter = 0;
             } else {
                 fileRowCounter++;
-                if (fileRowCounter % 2 === 0) {
-                    yPosition += 90;
-                }
+                if (fileRowCounter % 2 === 0) yPosition += 90;
             }
         }
 
@@ -735,7 +809,7 @@ export async function updateWoodInterface() {
         }
     }
 
-    // ✅ رسالة "لا توجد نتائج" لو البحث مش لاقي حاجة
+    // رسالة "لا توجد نتائج"
     const noResultsShown = (itemsAdded === 0 && query !== '');
     if (noResultsShown) {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -796,6 +870,24 @@ export async function updateWoodInterface() {
     addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight);
 
     dynamicGroup.appendChild(scrollContainerGroup);
+
+    _hasRenderedWood = true;
+}
+
+// ============================================
+// 🔔 إعادة الرسم عند تغيير حالة الملفات
+// ============================================
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('cs26:localFilesChanged', () => {
+        _browserCachedFiles = null;
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            _browserCachedFiles = null;
+        }
+    });
 }
 
 // ---------- إدخال اسم المستخدم ----------
@@ -847,9 +939,7 @@ export function renderNameInput() {
         const name = prompt(promptMessage, currentName || "");
         if (name !== null && name.trim()) {
             localStorage.setItem('user_real_name', name.trim());
-            if (typeof trackNameChange === 'function') {
-                trackNameChange(name.trim());
-            }
+            if (typeof trackNameChange === 'function') trackNameChange(name.trim());
             updateWelcomeMessages();
             updateWoodInterface();
             alert("أهلاً بك يا " + name.trim());
@@ -882,12 +972,7 @@ export function preventInteractionWhenHidden() {
         return;
     }
 
-    const blockAllEvents = (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        return false;
-    };
-
+    const blockAllEvents = (e) => { e.stopPropagation(); e.preventDefault(); return false; };
     const eventsToBlock = [
         'click', 'touchstart', 'touchend', 'mousedown', 'mouseup',
         'pointerdown', 'pointerup', 'mouseover', 'mouseout',
@@ -900,19 +985,14 @@ export function preventInteractionWhenHidden() {
                 const isHidden = toggleContainer.classList.contains('hidden') ||
                     toggleContainer.classList.contains('fully-hidden') ||
                     toggleContainer.style.display === 'none';
-
                 if (isHidden) {
                     toggleContainer.style.pointerEvents = 'none';
                     toggleContainer.style.visibility = 'hidden';
-                    eventsToBlock.forEach(eventType => {
-                        toggleContainer.addEventListener(eventType, blockAllEvents, true);
-                    });
+                    eventsToBlock.forEach(t => toggleContainer.addEventListener(t, blockAllEvents, true));
                 } else {
                     toggleContainer.style.pointerEvents = '';
                     toggleContainer.style.visibility = '';
-                    eventsToBlock.forEach(eventType => {
-                        toggleContainer.removeEventListener(eventType, blockAllEvents, true);
-                    });
+                    eventsToBlock.forEach(t => toggleContainer.removeEventListener(t, blockAllEvents, true));
                 }
             }
         });
@@ -923,19 +1003,14 @@ export function preventInteractionWhenHidden() {
             if (mutation.attributeName === 'class' || mutation.attributeName === 'style') {
                 const isHidden = searchContainer.classList.contains('hidden') ||
                     searchContainer.style.display === 'none';
-
                 if (isHidden) {
                     searchContainer.style.pointerEvents = 'none';
                     searchContainer.style.visibility = 'hidden';
-                    eventsToBlock.forEach(eventType => {
-                        searchContainer.addEventListener(eventType, blockAllEvents, true);
-                    });
+                    eventsToBlock.forEach(t => searchContainer.addEventListener(t, blockAllEvents, true));
                 } else {
                     searchContainer.style.pointerEvents = '';
                     searchContainer.style.visibility = '';
-                    eventsToBlock.forEach(eventType => {
-                        searchContainer.removeEventListener(eventType, blockAllEvents, true);
-                    });
+                    eventsToBlock.forEach(t => searchContainer.removeEventListener(t, blockAllEvents, true));
                 }
             }
         });
@@ -950,7 +1025,6 @@ export function preventInteractionWhenHidden() {
         toggleContainer.style.pointerEvents = 'none';
         toggleContainer.style.visibility = 'hidden';
     }
-
     if (searchContainer.classList.contains('hidden') ||
         searchContainer.style.display === 'none') {
         searchContainer.style.pointerEvents = 'none';
@@ -962,15 +1036,14 @@ export function preventInteractionWhenHidden() {
 
 // ---------- تهيئة واجهة الخشب ----------
 export function initWoodUI() {
+    ensureNetworkSetup();   // ✅ شبكة الاستماع تبدأ من أول ما التطبيق يفتح
     setupGroupChangeButton();
     setupGroupSelectionButtons();
     setupPreloadButton();
     setupResetButton();
     setupMoveToggleButton();
     setupSearchIcon();
-
     setupBackButtonInSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
-
     setupSearchInput(updateWoodInterface);
     setupEyeToggleSystem();
 }
