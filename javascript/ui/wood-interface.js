@@ -1,6 +1,7 @@
-// ====================================
+// ============================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
-// ====================================
+// ============================================
+
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
 import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
@@ -23,15 +24,10 @@ import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
 // ---------- الامتدادات ----------
 const ALLOWED_EXTENSIONS = [
-    'pdf',
-    'png', 'jpg', 'jpeg', 'webp', 'gif', 'heic',
-    'mp3', 'wav', 'm4a', 'aac', 'ogg',
-    'mp4', 'webm',
-    'pptx', 'ppt'
+    'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'heic',
+    'mp3', 'wav', 'm4a', 'aac', 'ogg', 'mp4', 'webm', 'pptx', 'ppt'
 ];
-
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
-
 const EXCLUDED_FILES = ['X.pdf'];
 
 const isExcludedFile = (path) => {
@@ -57,7 +53,6 @@ const isImageFile = (path) => {
 // ============================================
 // 🎨 حالة الملفات المحلية
 // ============================================
-
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const CONTENT_CACHE_NAME = 'semester-1-content';
 const BROWSER_CACHE_MIN_INTERVAL_MS = 500;
@@ -129,7 +124,9 @@ function normalizeRepoPath(p) {
     return String(p || '').trim().replace(/^(\.?\/)+/, '');
 }
 
-// ---------- معرض الصور (Lightbox) ----------
+// ============================================
+// 🖼️ معرض الصور (Lightbox) - مع نظام زوم متطور
+// ============================================
 let currentImageLightbox = null;
 
 export function closeImageLightbox() {
@@ -145,10 +142,20 @@ function openImageLightbox(imageSrc, fileName) {
         currentImageLightbox = null;
     }
 
+    // إضافة ستايلات الزوم والحركة
     if (!document.getElementById('wood-lightbox-style')) {
         const style = document.createElement('style');
         style.id = 'wood-lightbox-style';
-        style.textContent = `@keyframes woodFadeIn { from { opacity:0 } to { opacity:1 } }`;
+        style.textContent = `
+            @keyframes woodFadeIn { from { opacity:0 } to { opacity:1 } }
+            .img-wrapper {
+                width: 100%; height: 100%;
+                display: flex; align-items: center; justify-content: center;
+                transition: transform 0.1s ease-out;
+                transform-origin: center center;
+            }
+            .img-wrapper.dragging { transition: none; }
+        `;
         document.head.appendChild(style);
     }
 
@@ -161,8 +168,11 @@ function openImageLightbox(imageSrc, fileName) {
         align-items: center; justify-content: center;
         padding: 20px; box-sizing: border-box;
         animation: woodFadeIn 0.25s ease;
+        overflow: hidden;
+        touch-action: none;
     `;
 
+    // زر الإغلاق
     const closeBtn = document.createElement('div');
     closeBtn.innerHTML = '✕';
     closeBtn.style.cssText = `
@@ -173,39 +183,134 @@ function openImageLightbox(imageSrc, fileName) {
         border: 2px solid rgba(255,255,255,0.4);
         border-radius: 50%; font-size: 24px; font-weight: bold;
         cursor: pointer; user-select: none;
+        z-index: 10;
     `;
+
+    // حاوية الصورة (عشان الزوم)
+    const imgWrapper = document.createElement('div');
+    imgWrapper.className = 'img-wrapper';
 
     const img = document.createElement('img');
     img.src = imageSrc;
     img.alt = fileName;
     img.style.cssText = `
-        max-width: 95vw; max-height: 82vh;
-        object-fit: contain; border-radius: 12px;
-        box-shadow: 0 10px 60px rgba(0,0,0,0.9);
-        background: #111;
+        max-width: 100vw; max-height: 100vh;
+        object-fit: contain; border-radius: 4px;
+        user-select: none; -webkit-user-drag: none;
+        pointer-events: none; /* لمنع تداخل السحب مع المتصفح */
     `;
 
+    imgWrapper.appendChild(img);
+
+    // تلميح للاستخدام
     const title = document.createElement('div');
-    title.textContent = '🖼️ ' + fileName;
+    title.textContent = '🖼️ ' + fileName + ' (انقر مرتين للزوم)';
     title.style.cssText = `
-        color: #fff; margin-top: 20px; font-size: 18px;
-        font-weight: bold; font-family: Arial, sans-serif;
-        text-align: center; padding: 8px 22px;
-        background: rgba(255,202,40,0.15);
-        border: 1px solid rgba(255,202,40,0.4);
-        border-radius: 22px; max-width: 90vw;
-        word-break: break-word;
+        position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+        color: #fff; font-size: 16px; font-weight: bold; font-family: Arial, sans-serif;
+        text-align: center; padding: 8px 22px; background: rgba(255,202,40,0.15);
+        border: 1px solid rgba(255,202,40,0.4); border-radius: 22px; max-width: 90vw;
+        word-break: break-word; z-index: 10; pointer-events: none;
     `;
-
-    const close = () => closeImageLightbox();
-    closeBtn.onclick = close;
-    lightbox.onclick = (e) => { if (e.target === lightbox) close(); };
 
     lightbox.appendChild(closeBtn);
-    lightbox.appendChild(img);
+    lightbox.appendChild(imgWrapper);
     lightbox.appendChild(title);
     document.body.appendChild(lightbox);
     currentImageLightbox = lightbox;
+
+    // ============================================
+    // 🔍 نظام الزوم والسحب (Zoom & Pan)
+    // ============================================
+    let scale = 1;
+    let lastScale = 1;
+    let startX = 0, startY = 0;
+    let translateX = 0, translateY = 0;
+    let initialPinchDistance = 0;
+    let lastTapTime = 0;
+    let isDragging = false;
+
+    const applyTransform = () => {
+        imgWrapper.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
+    };
+
+    // 1. الزوم بعجلة الماوس (للكمبيوتر)
+    lightbox.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -0.2 : 0.2;
+        scale = Math.max(1, Math.min(5, scale + delta));
+        if (scale === 1) { translateX = 0; translateY = 0; }
+        imgWrapper.style.transition = 'transform 0.1s ease-out';
+        applyTransform();
+    }, { passive: false });
+
+    // 2. الزوم باللمس (للموبايل)
+    lightbox.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+            // بدء الزوم بإصبعين
+            initialPinchDistance = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            lastScale = scale;
+        } else if (e.touches.length === 1) {
+            // بدء السحب
+            if (scale > 1) {
+                isDragging = true;
+                startX = e.touches[0].clientX - translateX;
+                startY = e.touches[0].clientY - translateY;
+                imgWrapper.classList.add('dragging');
+            }
+
+            // اكتشاف النقر المزدوج (Double Tap)
+            const now = Date.now();
+            if (now - lastTapTime < 300) {
+                scale = scale > 1 ? 1 : 2.5; // تبديل بين الحجم العادي والزوم
+                if (scale === 1) { translateX = 0; translateY = 0; }
+                imgWrapper.style.transition = 'transform 0.2s ease-out';
+                applyTransform();
+                lastTapTime = 0;
+            } else {
+                lastTapTime = now;
+            }
+        }
+    }, { passive: true });
+
+    lightbox.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 2) {
+            // حساب الزوم
+            e.preventDefault();
+            const distance = Math.hypot(
+                e.touches[0].clientX - e.touches[1].clientX,
+                e.touches[0].clientY - e.touches[1].clientY
+            );
+            scale = Math.max(1, Math.min(5, lastScale * (distance / initialPinchDistance)));
+            if (scale === 1) { translateX = 0; translateY = 0; }
+            imgWrapper.style.transition = 'none';
+            applyTransform();
+        } else if (e.touches.length === 1 && isDragging && scale > 1) {
+            // تحريك الصورة المكبرة
+            e.preventDefault();
+            translateX = e.touches[0].clientX - startX;
+            translateY = e.touches[0].clientY - startY;
+            applyTransform();
+        }
+    }, { passive: false });
+
+    lightbox.addEventListener('touchend', (e) => {
+        if (e.touches.length < 2) {
+            isDragging = false;
+            imgWrapper.classList.remove('dragging');
+            if (scale < 1) { scale = 1; translateX = 0; translateY = 0; }
+            applyTransform();
+        }
+    });
+
+    // إغلاق المعرض
+    closeBtn.onclick = () => closeImageLightbox();
+    lightbox.onclick = (e) => { 
+        if (e.target === lightbox) closeImageLightbox(); 
+    };
 }
 
 // ---------- تحديث واجهة الخشب ----------
@@ -342,7 +447,6 @@ export async function updateWoodInterface() {
         groupBtnText.textContent = `Change Group 🔄 ${currentGroup}`;
     }
 
-    // ========== حساب حالة الملفات ==========
     const localIndex = getLocalFilesIndex();
     const native = isNativeApp();
     const browserCached = native ? new Set() : await getBrowserCachedFiles();
@@ -665,9 +769,6 @@ export async function updateWoodInterface() {
                     r.setAttribute("rx", "12");
                     r.setAttribute("class", "list-item");
 
-                    // ============================================
-                    // 🎨 التلوين حسب الحالة (مع إطار أوضح)
-                    // ============================================
                     let fileState = 'normal';
 
                     if (item.type === 'dir') {
@@ -679,17 +780,14 @@ export async function updateWoodInterface() {
                         r.style.fill = "rgba(0,0,0,0.85)";
 
                         if (downloaded) {
-                            // 1️⃣ محمّل → أسود عادي زي ما هو
                             r.style.stroke = "#fff";
                             r.style.strokeWidth = "2.5";
                         } else if (!isOnline) {
-                            // 2️⃣ مش محمّل + مفيش نت → شفاف
                             r.style.stroke = "rgba(255,255,255,0.25)";
                             r.style.strokeWidth = "1.5";
                             r.style.opacity = "0.4";
                             fileState = 'offline-unavailable';
                         } else {
-                            // 3️⃣ مش محمّل + فيه نت → إطار أحمر واضح (تحذير استهلاك النت)
                             r.style.stroke = "#ff5555";
                             r.style.strokeWidth = "4";
                             fileState = 'online-warning';
@@ -706,7 +804,6 @@ export async function updateWoodInterface() {
                     t.style.fontFamily = "Arial, sans-serif";
                     t.style.pointerEvents = "none";
 
-                    // ✅ النص باهت بس في حالة offline-unavailable
                     if (fileState === 'offline-unavailable') {
                         t.style.opacity = "0.4";
                     }
@@ -806,7 +903,6 @@ export async function updateWoodInterface() {
         }
     }
 
-    // رسالة "لا توجد نتائج"
     const noResultsShown = (itemsAdded === 0 && query !== '');
     if (noResultsShown) {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -1033,7 +1129,7 @@ export function preventInteractionWhenHidden() {
 
 // ---------- تهيئة واجهة الخشب ----------
 export function initWoodUI() {
-    ensureNetworkSetup();   // ✅ شبكة الاستماع تبدأ من أول ما التطبيق يفتح
+    ensureNetworkSetup();
     setupGroupChangeButton();
     setupGroupSelectionButtons();
     setupPreloadButton();
