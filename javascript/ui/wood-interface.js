@@ -125,7 +125,7 @@ function normalizeRepoPath(p) {
 }
 
 // ============================================
-// 🖼️ معرض الصور (Lightbox)
+// 🖼️ معرض الصور (Lightbox) - الحل النهائي للصور الطويلة
 // ============================================
 let currentImageLightbox = null;
 
@@ -199,19 +199,28 @@ function openImageLightbox(imagesList, startIndex) {
     imagesList.forEach((imgObj, index) => {
         const slide = document.createElement('div');
         slide.style.cssText = `
-            flex: 0 0 100vw; height: 100vh;
+            flex: 0 0 100vw; height: 100%;
             scroll-snap-align: center;
-            display: flex; align-items: center; justify-content: center;
             overflow-y: auto; overflow-x: hidden;
             -webkit-overflow-scrolling: touch;
+            position: relative;
+        `;
+
+        // ✅ السر هنا: الحاوية دي بتتوسط الصورة لو صغيرة، وبتمدد معاها لو طويلة عشان تسمح بالسكرول
+        const imgWrapper = document.createElement('div');
+        imgWrapper.style.cssText = `
+            min-height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         `;
 
         const img = document.createElement('img');
         img.src = imgObj.url;
         img.alt = imgObj.name;
         img.style.cssText = `
-            width: 100%; height: auto; min-height: min-content;
-            max-width: 100vw; display: block; margin: auto;
+            width: 100%; height: auto;
+            display: block;
             user-select: none; -webkit-user-drag: none;
             transition: width 0.2s ease;
         `;
@@ -224,7 +233,8 @@ function openImageLightbox(imagesList, startIndex) {
                 if (now - lastTap < 300) {
                     isZoomed = !isZoomed;
                     img.style.width = isZoomed ? '200%' : '100%';
-                    img.style.maxWidth = isZoomed ? '200vw' : '100vw';
+                    slide.style.overflowX = isZoomed ? 'auto' : 'hidden';
+                    imgWrapper.style.justifyContent = isZoomed ? 'flex-start' : 'center';
                     lastTap = 0;
                 } else {
                     lastTap = now;
@@ -232,7 +242,8 @@ function openImageLightbox(imagesList, startIndex) {
             }
         }, { passive: true });
 
-        slide.appendChild(img);
+        imgWrapper.appendChild(img);
+        slide.appendChild(imgWrapper);
         gallery.appendChild(slide);
     });
 
@@ -522,7 +533,6 @@ export async function updateWoodInterface() {
     scrollContent.setAttribute("class", "scrollable-content");
     scrollContent.setAttribute("clip-path", `url(#${clipPathId})`);
 
-    // ✅ رجعنا المساحة السفلية لـ 100 عشان نمنع الشريط الوهمي
     const BOTTOM_PADDING = 100; 
 
     const separatorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -616,7 +626,6 @@ export async function updateWoodInterface() {
                 }
             }
 
-            // ✅ لو مش هيتعرض، منضيفوش للمساحة عشان ميعملش سكرول وهمي
             if (!shouldDisplay) continue;
 
             if (isImage) {
