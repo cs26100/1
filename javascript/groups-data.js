@@ -3,8 +3,7 @@ export const GROUP_ACCESS = {
 A: ['707AECFC'],
 B: ['707AECFC'],
 C: ['707AECFC'],
-D: ['707AECFC'],
-E: ['707AECFC']
+D: ['707AECFC']
 };
 export const GROUP_DATA = {
 F:{maps:[1],template:{

@@ -9,7 +9,10 @@ import { smartOpen } from './pdf-viewer.js';
 import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '../core/state.js';
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
 import { isNativeApp } from '../features/sync-local.js';
+<<<<<<< HEAD
 import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
+=======
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
 import { addScrollSystem } from './scroll-system.js';
 import {
     setupGroupChangeButton,
@@ -56,7 +59,11 @@ const isImageFile = (path) => {
 };
 
 // ============================================
+<<<<<<< HEAD
 // 🎨 حالة الملفات المحلية
+=======
+// 🎨 حالة الملفات المحلية (لتلوين الأزرار)
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
 // ============================================
 
 const LOCAL_FILES_KEY = 'cs26_local_files';
@@ -66,6 +73,7 @@ const BROWSER_CACHE_MIN_INTERVAL_MS = 500;
 let _hasRenderedWood = false;
 let _browserCachedFiles = null;
 let _browserCachedAt = 0;
+<<<<<<< HEAD
 let _networkListenerSetup = false;
 
 function ensureNetworkSetup() {
@@ -78,11 +86,19 @@ function ensureNetworkSetup() {
     });
 }
 
+=======
+
+// تتبع التحميلات من APK (cs26_local_files)
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
 function getLocalFilesIndex() {
     try { return JSON.parse(localStorage.getItem(LOCAL_FILES_KEY) || '{}'); }
     catch (e) { return {}; }
 }
 
+<<<<<<< HEAD
+=======
+// في المتصفح: نقرأ أسماء الملفات من SW content cache
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
 async function getBrowserCachedFiles() {
     const now = Date.now();
     if (_browserCachedFiles && now - _browserCachedAt < BROWSER_CACHE_MIN_INTERVAL_MS) {
@@ -343,6 +359,7 @@ export async function updateWoodInterface() {
         groupBtnText.textContent = `Change Group 🔄 ${currentGroup}`;
     }
 
+<<<<<<< HEAD
     // ========== حساب حالة الملفات ==========
     const localIndex = getLocalFilesIndex();
     const native = isNativeApp();
@@ -350,6 +367,13 @@ export async function updateWoodInterface() {
 
     // ✅ استخدام network.js بدل navigator.onLine الأعمى
     const isOnline = isOnlineNow();
+=======
+    // ========== ✅ حساب حالة الملفات (محمّل / مش محمّل) ==========
+    const localIndex = getLocalFilesIndex();
+    const native = isNativeApp();
+    const browserCached = native ? new Set() : await getBrowserCachedFiles();
+    const isOnline = navigator.onLine !== false;
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
 
     function isFileDownloaded(repoPath) {
         const clean = normalizeRepoPath(repoPath);
@@ -533,6 +557,7 @@ export async function updateWoodInterface() {
 
             if (shouldDisplay) {
                 if (isImage) {
+                    // ✅ بطاقات الصور بدون تغيير (فيها معاينة بصرية أصلاً)
                     const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
                     const imageUrl = `${RAW_CONTENT_BASE}${encodedPath}`;
                     const cardUrl = getThumbUrl(item.path) || imageUrl;
@@ -669,7 +694,11 @@ export async function updateWoodInterface() {
                     r.setAttribute("class", "list-item");
 
                     // ============================================
+<<<<<<< HEAD
                     // 🎨 التلوين حسب الحالة (مع إطار أوضح)
+=======
+                    // 🎨 التلوين حسب الحالة
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
                     // ============================================
                     let fileState = 'normal';
 
@@ -679,6 +708,7 @@ export async function updateWoodInterface() {
                         r.style.strokeWidth = isSubjectSection ? "3" : "2";
                     } else {
                         const downloaded = isFileDownloaded(item.path);
+<<<<<<< HEAD
                         r.style.fill = "rgba(0,0,0,0.85)";
 
                         if (downloaded) {
@@ -687,14 +717,31 @@ export async function updateWoodInterface() {
                             r.style.strokeWidth = "2.5";
                         } else if (!isOnline) {
                             // 2️⃣ مش محمّل + مفيش نت → شفاف
+=======
+                        // الملفات المحملة والبعيدة كلها على نفس الأسود
+                        r.style.fill = "rgba(0,0,0,0.85)";
+
+                        if (downloaded) {
+                            // 1️⃣ موجودة على الجهاز → أسود عادي زي الحالي
+                            r.style.stroke = "#fff";
+                            r.style.strokeWidth = "2";
+                        } else if (!isOnline) {
+                            // 2️⃣ مش موجودة + مفيش نت → باهت
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
                             r.style.stroke = "rgba(255,255,255,0.25)";
                             r.style.strokeWidth = "1.5";
                             r.style.opacity = "0.4";
                             fileState = 'offline-unavailable';
                         } else {
+<<<<<<< HEAD
                             // 3️⃣ مش محمّل + فيه نت → إطار أحمر واضح (تحذير استهلاك النت)
                             r.style.stroke = "#ff5555";
                             r.style.strokeWidth = "4";
+=======
+                            // 3️⃣ مش موجودة + فيه نت → إطار أحمر خفيف (تحذير استهلاك)
+                            r.style.stroke = "rgba(255, 100, 100, 0.6)";
+                            r.style.strokeWidth = "2";
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
                             fileState = 'online-warning';
                         }
                     }
@@ -709,7 +756,11 @@ export async function updateWoodInterface() {
                     t.style.fontFamily = "Arial, sans-serif";
                     t.style.pointerEvents = "none";
 
+<<<<<<< HEAD
                     // ✅ النص باهت بس في حالة offline-unavailable
+=======
+                    // ✅ باهت النص لو مش محمّل + offline
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
                     if (fileState === 'offline-unavailable') {
                         t.style.opacity = "0.4";
                     }
@@ -871,10 +922,15 @@ export async function updateWoodInterface() {
 
     dynamicGroup.appendChild(scrollContainerGroup);
 
+<<<<<<< HEAD
+=======
+    // ✅ وضع علامة إن الواجهة اترسمت
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
     _hasRenderedWood = true;
 }
 
 // ============================================
+<<<<<<< HEAD
 // 🔔 إعادة الرسم عند تغيير حالة الملفات
 // ============================================
 
@@ -886,6 +942,26 @@ if (typeof window !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             _browserCachedFiles = null;
+=======
+// 🔔 إعادة الرسم عند تغيير حالة الاتصال أو الملفات
+// ============================================
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    window.addEventListener('offline', () => {
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    window.addEventListener('cs26:localFilesChanged', () => {
+        _browserCachedFiles = null;   // امسح الكاش عشان نجيب البيانات الجديدة
+        if (_hasRenderedWood) updateWoodInterface();
+    });
+    // لو المستخدم رجع من فتح ملف خارجي (تطبيق PDF في APK)
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            _browserCachedFiles = null;   // إجبار إعادة القراءة من SW cache
+>>>>>>> 2c7eee2326d5a645513c4fab5cdf7c8877adcfbb
         }
     });
 }
