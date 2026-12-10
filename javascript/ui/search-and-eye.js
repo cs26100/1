@@ -62,156 +62,195 @@ export function setupEyeToggleSystem() {
     const eyeToggleStandalone = document.getElementById('eye-toggle-standalone');
     const searchContainer = document.getElementById('search-container');
     const toggleContainer = document.getElementById('js-toggle-container');
+    const moveToggle = document.getElementById('move-toggle');
 
-    if (!eyeToggle || !searchContainer) return;
+    if (!eyeToggle || !searchContainer || !toggleContainer || !eyeToggleStandalone) return;
 
-    // استعادة الموقع المحفوظ
-    const savedTop = localStorage.getItem('eyeToggleTop');
-    const savedRight = localStorage.getItem('eyeToggleRight');
-    const savedLeft = localStorage.getItem('eyeToggleLeft');
+    // إخفاء زر (فوق/تحت) القديم لأننا هنعمل سحب حر
+    if (moveToggle) moveToggle.style.display = 'none';
 
-    if (savedTop && eyeToggleStandalone) {
-        eyeToggleStandalone.style.top = savedTop;
-        if (savedLeft && savedLeft !== 'auto') {
-            eyeToggleStandalone.style.left = savedLeft;
-            eyeToggleStandalone.style.right = 'auto';
-        } else if (savedRight && savedRight !== 'auto') {
-            eyeToggleStandalone.style.right = savedRight;
+    // دوال حفظ واسترجاع المكان
+    const savePos = (left, top) => {
+        localStorage.setItem('eyeToggleLeft', left);
+        localStorage.setItem('eyeToggleTop', top);
+    };
+
+    const applyPos = (el, left, top) => {
+        if (left && top) {
+            el.style.left = left;
+            el.style.top = top;
+            el.style.right = 'auto';
+            el.style.bottom = 'auto';
+        } else {
+            el.style.top = '20px';
+            el.style.right = '20px';
+            el.style.left = 'auto';
+            el.style.bottom = 'auto';
         }
+    };
+
+    // إخفاء الحاوية الكبيرة وظهور العين
+    const collapseContainer = () => {
+        const eyeRect = eyeToggle.getBoundingClientRect();
+        toggleContainer.style.display = 'none';
+        toggleContainer.style.visibility = 'hidden';
+        
+        eyeToggleStandalone.style.display = 'flex';
+        eyeToggleStandalone.style.left = eyeRect.left + 'px';
+        eyeToggleStandalone.style.top = eyeRect.top + 'px';
+        eyeToggleStandalone.style.right = 'auto';
         eyeToggleStandalone.style.bottom = 'auto';
-    }
-
-    // استعادة حالة الرؤية
-    const searchVisible = localStorage.getItem('searchVisible') !== 'false';
-    if (!searchVisible) {
-        searchContainer.classList.add('hidden');
-        searchContainer.style.display = 'none';
-        searchContainer.style.pointerEvents = 'none';
-
-        toggleContainer.classList.add('fully-hidden');
-        toggleContainer.style.display = 'none';
-        toggleContainer.style.pointerEvents = 'none';
-
-        if (eyeToggleStandalone) {
-            eyeToggleStandalone.style.display = 'flex';
-        }
-    }
-
-    // إخفاء البحث عند الضغط على زر العين
-    eyeToggle.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        searchContainer.classList.add('hidden');
-        searchContainer.style.display = 'none';
-        searchContainer.style.pointerEvents = 'none';
-
-        toggleContainer.classList.add('fully-hidden');
-        toggleContainer.style.display = 'none';
-        toggleContainer.style.pointerEvents = 'none';
-
+        
+        savePos(eyeRect.left + 'px', eyeRect.top + 'px');
         localStorage.setItem('searchVisible', 'false');
+    };
 
-        if (eyeToggleStandalone) {
-            eyeToggleStandalone.style.display = 'flex';
-            eyeToggleStandalone.style.top = '20px';
-            eyeToggleStandalone.style.right = '20px';
-            eyeToggleStandalone.style.bottom = 'auto';
-            eyeToggleStandalone.style.left = 'auto';
+    // إخفاء العين وظهور الحاوية الكبيرة (تنبثق من نفس مكان العين)
+    const expandContainer = () => {
+        eyeToggleStandalone.style.display = 'none';
+        toggleContainer.style.display = 'flex';
+        toggleContainer.style.visibility = 'visible';
+        
+        toggleContainer.style.left = '0px';
+        toggleContainer.style.top = '0px';
+        
+        const eyeRect = eyeToggle.getBoundingClientRect();
+        const offsetX = eyeRect.left;
+        const offsetY = eyeRect.top;
+        
+        const standRect = eyeToggleStandalone.getBoundingClientRect();
+        let containerLeft = standRect.left - offsetX;
+        let containerTop = standRect.top - offsetY;
+        
+        // منع الحاوية من الخروج عن حدود الشاشة
+        const padding = 10;
+        const w = toggleContainer.offsetWidth;
+        const h = toggleContainer.offsetHeight;
+        containerLeft = Math.max(padding, Math.min(containerLeft, window.innerWidth - w - padding));
+        containerTop = Math.max(padding, Math.min(containerTop, window.innerHeight - h - padding));
+        
+        toggleContainer.style.left = containerLeft + 'px';
+        toggleContainer.style.top = containerTop + 'px';
+        toggleContainer.style.right = 'auto';
+        toggleContainer.style.bottom = 'auto';
+        
+        const newEyeRect = eyeToggle.getBoundingClientRect();
+        savePos(newEyeRect.left + 'px', newEyeRect.top + 'px');
+        
+        localStorage.setItem('searchVisible', 'true');
+    };
 
-            localStorage.setItem('eyeToggleTop', '20px');
-            localStorage.setItem('eyeToggleRight', '20px');
-            localStorage.removeItem('eyeToggleLeft');
+    // استرجاع الحالة الأولى
+    const savedTop = localStorage.getItem('eyeToggleTop');
+    const savedLeft = localStorage.getItem('eyeToggleLeft');
+    const searchVisible = localStorage.getItem('searchVisible') !== 'false';
+    
+    if (searchVisible) {
+        applyPos(toggleContainer, savedLeft, savedTop);
+        toggleContainer.style.display = 'flex';
+        toggleContainer.style.visibility = 'visible';
+        eyeToggleStandalone.style.display = 'none';
+        
+        // ✨ حركة التنبيه (Pulse) وإخفاء تلقائي لأول مرة فقط
+        if (!localStorage.getItem('eye_intro_done')) {
+            setTimeout(() => {
+                eyeToggle.classList.add('attention-pulse');
+                setTimeout(() => {
+                    eyeToggle.classList.remove('attention-pulse');
+                    collapseContainer();
+                    localStorage.setItem('eye_intro_done', 'true');
+                }, 2500); // تنبيه لمدة 2.5 ثانية
+            }, 1000); // يبدأ بعد ثانية من فتح الصفحة
         }
-        console.log('👁️ تم إخفاء البحث وعرض الزر الدائري');
-    });
-
-    // سحب الزر الدائري (معدّل)
-    if (eyeToggleStandalone) {
-        let isDraggingEye = false;
-        let eyeDragStartX = 0;
-        let eyeDragStartY = 0;
-        let eyeStartLeft = 0;
-        let eyeStartTop = 0;
-        let eyeHasMoved = false;
-
-        eyeToggleStandalone.addEventListener('touchstart', (e) => {
-            isDraggingEye = true;
-            eyeHasMoved = false;
-            eyeDragStartX = e.touches[0].clientX;
-            eyeDragStartY = e.touches[0].clientY;
-            const rect = eyeToggleStandalone.getBoundingClientRect();
-            eyeStartLeft = rect.left;
-            eyeStartTop = rect.top;
-            eyeToggleStandalone.classList.add('dragging');
-        }, { passive: true });
-
-        eyeToggleStandalone.addEventListener('touchmove', (e) => {
-            if (!isDraggingEye) return;
-
-            const deltaX = e.touches[0].clientX - eyeDragStartX;
-            const deltaY = e.touches[0].clientY - eyeDragStartY;
-
-            if (Math.abs(deltaX) > 5 || Math.abs(deltaY) > 5) eyeHasMoved = true;
-
-            if (eyeHasMoved) {
-                let newLeft = eyeStartLeft + deltaX;
-                let newTop = eyeStartTop + deltaY;
-
-                const padding = 10;
-                const btnWidth = eyeToggleStandalone.offsetWidth;
-                const btnHeight = eyeToggleStandalone.offsetHeight;
-                const maxWidth = window.innerWidth - btnWidth - padding;
-                const maxHeight = window.innerHeight - btnHeight - padding;
-
-                newLeft = Math.max(padding, Math.min(newLeft, maxWidth));
-                newTop = Math.max(padding, Math.min(newTop, maxHeight));
-
-                eyeToggleStandalone.style.left = newLeft + 'px';
-                eyeToggleStandalone.style.top = newTop + 'px';
-                eyeToggleStandalone.style.right = 'auto';
-                eyeToggleStandalone.style.bottom = 'auto';
-            }
-        }, { passive: false });
-
-        eyeToggleStandalone.addEventListener('touchend', (e) => {
-            isDraggingEye = false;
-            eyeToggleStandalone.classList.remove('dragging');
-
-            if (eyeHasMoved) {
-                localStorage.setItem('eyeToggleTop', eyeToggleStandalone.style.top);
-                localStorage.setItem('eyeToggleLeft', eyeToggleStandalone.style.left);
-                localStorage.removeItem('eyeToggleRight');
-            } else {
-                // نقر بدون سحب → إظهار البحث
-                searchContainer.classList.remove('hidden');
-                searchContainer.style.display = '';
-                searchContainer.style.pointerEvents = '';
-
-                toggleContainer.classList.remove('fully-hidden');
-                toggleContainer.style.display = 'flex';
-                toggleContainer.style.pointerEvents = '';
-
-                eyeToggleStandalone.style.display = 'none';
-                localStorage.setItem('searchVisible', 'true');
-                console.log('👁️ تم إظهار البحث');
-            }
-        });
-
-        // نسخة ماوس
-        eyeToggleStandalone.addEventListener('click', (e) => {
-            if (eyeHasMoved) return;
-            searchContainer.classList.remove('hidden');
-            searchContainer.style.display = '';
-            searchContainer.style.pointerEvents = '';
-
-            toggleContainer.classList.remove('fully-hidden');
-            toggleContainer.style.display = 'flex';
-            toggleContainer.style.pointerEvents = '';
-
-            eyeToggleStandalone.style.display = 'none';
-            localStorage.setItem('searchVisible', 'true');
-            console.log('👁️ تم إظهار البحث (click)');
-        });
+    } else {
+        applyPos(eyeToggleStandalone, savedLeft, savedTop);
+        toggleContainer.style.display = 'none';
+        toggleContainer.style.visibility = 'hidden';
+        eyeToggleStandalone.style.display = 'flex';
     }
+
+    // --- نظام السحب (Pointer Events) ---
+    let isDragging = false;
+    let startX, startY, startLeft, startTop;
+    let dragTarget = null;
+    let pointerTarget = null;
+
+    const onPointerDown = (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        
+        pointerTarget = e.currentTarget;
+        // لو سحبنا من العين اللي جوه الحاوية، يبقى بنسحب الحاوية كلها
+        dragTarget = (pointerTarget === eyeToggle) ? toggleContainer : eyeToggleStandalone;
+        
+        const rect = dragTarget.getBoundingClientRect();
+        startX = e.clientX;
+        startY = e.clientY;
+        startLeft = rect.left;
+        startTop = rect.top;
+        
+        isDragging = false;
+        pointerTarget.setPointerCapture(e.pointerId);
+        document.body.style.userSelect = 'none';
+    };
+
+    const onPointerMove = (e) => {
+        if (!pointerTarget) return;
+        
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        
+        if (!isDragging && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+            isDragging = true;
+        }
+        
+        if (isDragging) {
+            e.preventDefault();
+            let newLeft = startLeft + dx;
+            let newTop = startTop + dy;
+            
+            const padding = 10;
+            const w = dragTarget.offsetWidth;
+            const h = dragTarget.offsetHeight;
+            const maxW = window.innerWidth - w - padding;
+            const maxH = window.innerHeight - h - padding;
+            
+            newLeft = Math.max(padding, Math.min(newLeft, maxW));
+            newTop = Math.max(padding, Math.min(newTop, maxH));
+            
+            dragTarget.style.left = newLeft + 'px';
+            dragTarget.style.top = newTop + 'px';
+            dragTarget.style.right = 'auto';
+            dragTarget.style.bottom = 'auto';
+        }
+    };
+
+    const onPointerUp = (e) => {
+        if (!pointerTarget) return;
+        pointerTarget.releasePointerCapture(e.pointerId);
+        document.body.style.userSelect = '';
+        
+        if (isDragging) {
+            const rect = dragTarget.getBoundingClientRect();
+            savePos(rect.left + 'px', rect.top + 'px');
+        } else {
+            // لو مفيش سحب يبقى ده مجرد كليك
+            if (pointerTarget === eyeToggleStandalone) {
+                expandContainer();
+            } else if (pointerTarget === eyeToggle) {
+                collapseContainer();
+            }
+        }
+        
+        pointerTarget = null;
+        dragTarget = null;
+        isDragging = false;
+    };
+
+    eyeToggle.addEventListener('pointerdown', onPointerDown);
+    eyeToggle.addEventListener('pointermove', onPointerMove);
+    eyeToggle.addEventListener('pointerup', onPointerUp);
+    
+    eyeToggleStandalone.addEventListener('pointerdown', onPointerDown);
+    eyeToggleStandalone.addEventListener('pointermove', onPointerMove);
+    eyeToggleStandalone.addEventListener('pointerup', onPointerUp);
 }

@@ -1032,7 +1032,6 @@ html, body {
 /* [007] شريط الأدوات */
 #js-toggle-container {
   position: fixed;
-  right: 20px;
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -1055,10 +1054,6 @@ html, body {
   opacity: 0 !important;
   visibility: hidden !important;
 }
-
-#js-toggle-container.top    { top: 20px; }
-#js-toggle-container.bottom { bottom: 20px; }
-
 #search-container {
   position: relative;
   width: 100%;
@@ -1101,7 +1096,28 @@ html, body {
   border-top: 1px solid rgba(255,255,255,0.1);
   padding-top: 8px;
 }
+/* ✨ إعدادات السحب */
+#eye-toggle, #eye-toggle-standalone {
+  touch-action: none; /* مهم جداً للموبايل عشان يمنع السكرول وقت السحب */
+  cursor: grab;
+}
 
+#eye-toggle:active, #eye-toggle-standalone:active {
+  cursor: grabbing;
+}
+
+/* ✨ حركة النبض (التنبيه) */
+@keyframes eye-pulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 204, 0, 0.7); background: rgba(255, 255, 255, 0.05); }
+  50% { transform: scale(1.15); box-shadow: 0 0 0 10px rgba(255, 204, 0, 0); background: rgba(255, 204, 0, 0.3); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 204, 0, 0); background: rgba(255, 255, 255, 0.05); }
+}
+
+.attention-pulse {
+  animation: eye-pulse 1s ease-in-out 2 !important; /* هتنبض مرتين */
+  color: #ffcc00 !important;
+  border-radius: 8px;
+}
 #move-toggle, #eye-toggle {
   cursor: pointer;
   user-select: none;
