@@ -206,7 +206,6 @@ function openImageLightbox(imagesList, startIndex) {
             position: relative;
         `;
 
-        // ✅ السر هنا: الحاوية دي بتتوسط الصورة لو صغيرة، وبتمدد معاها لو طويلة عشان تسمح بالسكرول
         const imgWrapper = document.createElement('div');
         imgWrapper.style.cssText = `
             min-height: 100%;
@@ -533,7 +532,7 @@ export async function updateWoodInterface() {
     scrollContent.setAttribute("class", "scrollable-content");
     scrollContent.setAttribute("clip-path", `url(#${clipPathId})`);
 
-    const BOTTOM_PADDING = 100; 
+    const BOTTOM_PADDING = 999999; 
 
     const separatorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     separatorGroup.setAttribute("class", "subject-separator-group");
