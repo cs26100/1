@@ -36,7 +36,7 @@ const ALLOWED_EXTENSIONS = [
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
 
-const EXCLUDED_FILES = ['XXXXXXXXXXX.pdf'];
+const EXCLUDED_FILES = ['X.pdf'];
 
 const isExcludedFile = (path) => {
     const normalizedPath = path.replace(/^\.\//, '').toLowerCase();

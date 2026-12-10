@@ -9,8 +9,6 @@ import { thumbIndex } from './state.js';
 // 1. توليد كود HEX فريد بناءً على الجهاز والوقت
 // ------------------------------
 export function getStaticHexId() {
-    // [مهم] استيراد HEX من الـ URL — يشتغل فقط لو localStorage فاضي.
-    // مفيد لو حصل migration من origin تاني (يتم تمرير ?hex=XXXX).
     try {
         const urlHex = new URLSearchParams(location.search).get('hex');
         if (urlHex && /^[0-9A-Fa-f]{8}$/.test(urlHex)) {
