@@ -207,6 +207,10 @@ function openImageLightbox(imagesList, startIndex) {
         `;
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+        // ✅ السر هنا: الحاوية دي بتتوسط الصورة لو صغيرة، وبتمدد معاها لو طويلة عشان تسمح بالسكرول
+>>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
 =======
         // ✅ السر هنا: الحاوية دي بتتوسط الصورة لو صغيرة، وبتمدد معاها لو طويلة عشان تسمح بالسكرول
 >>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
@@ -537,7 +541,11 @@ export async function updateWoodInterface() {
     scrollContent.setAttribute("clip-path", `url(#${clipPathId})`);
 
 <<<<<<< HEAD
+<<<<<<< HEAD
     const BOTTOM_PADDING = 9999999; 
+=======
+    const BOTTOM_PADDING = 100; 
+>>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
 =======
     const BOTTOM_PADDING = 100; 
 >>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
