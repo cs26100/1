@@ -66,30 +66,42 @@ export function setupEyeToggleSystem() {
 
     if (!eyeToggle || !searchContainer || !toggleContainer || !eyeToggleStandalone) return;
 
-    // إخفاء زر (فوق/تحت) القديم لأننا هنعمل سحب حر
     if (moveToggle) moveToggle.style.display = 'none';
 
-    // دوال حفظ واسترجاع المكان
     const savePos = (left, top) => {
         localStorage.setItem('eyeToggleLeft', left);
         localStorage.setItem('eyeToggleTop', top);
     };
 
-    const applyPos = (el, left, top) => {
-        if (left && top) {
-            el.style.left = left;
-            el.style.top = top;
-            el.style.right = 'auto';
-            el.style.bottom = 'auto';
-        } else {
-            el.style.top = '20px';
-            el.style.right = '20px';
-            el.style.left = 'auto';
-            el.style.bottom = 'auto';
-        }
+    // ✅ دالة جديدة: تضع الحاوية بحيث تكون العين الداخلية في مكان محدد بالظبط
+    const positionContainerByEye = (eyeLeft, eyeTop) => {
+        // نصفّر مكان الحاوية عشان نقيس المسافة بين حرف الحاوية وحرف العين الداخلية
+        toggleContainer.style.left = '0px';
+        toggleContainer.style.top = '0px';
+        
+        // إجبار المتصفح على إعادة الحساب (Reflow)
+        void toggleContainer.offsetWidth; 
+
+        const eyeRect = eyeToggle.getBoundingClientRect();
+        const offsetX = eyeRect.left;
+        const offsetY = eyeRect.top;
+
+        let containerLeft = eyeLeft - offsetX;
+        let containerTop = eyeTop - offsetY;
+
+        // منع الحاوية من الخروج عن حدود الشاشة
+        const padding = 10;
+        const w = toggleContainer.offsetWidth;
+        const h = toggleContainer.offsetHeight;
+        containerLeft = Math.max(padding, Math.min(containerLeft, window.innerWidth - w - padding));
+        containerTop = Math.max(padding, Math.min(containerTop, window.innerHeight - h - padding));
+
+        toggleContainer.style.left = containerLeft + 'px';
+        toggleContainer.style.top = containerTop + 'px';
+        toggleContainer.style.right = 'auto';
+        toggleContainer.style.bottom = 'auto';
     };
 
-    // إخفاء الحاوية الكبيرة وظهور العين
     const collapseContainer = () => {
         const eyeRect = eyeToggle.getBoundingClientRect();
         toggleContainer.style.display = 'none';
@@ -105,53 +117,40 @@ export function setupEyeToggleSystem() {
         localStorage.setItem('searchVisible', 'false');
     };
 
-    // إخفاء العين وظهور الحاوية الكبيرة (تنبثق من نفس مكان العين)
     const expandContainer = () => {
+        // ✅ بناخد مكان العين المستقلة الأول قبل ما نخفيها
+        const standRect = eyeToggleStandalone.getBoundingClientRect();
+        
         eyeToggleStandalone.style.display = 'none';
         toggleContainer.style.display = 'flex';
         toggleContainer.style.visibility = 'visible';
         
-        toggleContainer.style.left = '0px';
-        toggleContainer.style.top = '0px';
+        // ✅ نستخدم الدالة الجديدة عشان نظبط مكان الحاوية بحيث تطلع من نفس مكان العين
+        positionContainerByEye(standRect.left, standRect.top);
         
-        const eyeRect = eyeToggle.getBoundingClientRect();
-        const offsetX = eyeRect.left;
-        const offsetY = eyeRect.top;
-        
-        const standRect = eyeToggleStandalone.getBoundingClientRect();
-        let containerLeft = standRect.left - offsetX;
-        let containerTop = standRect.top - offsetY;
-        
-        // منع الحاوية من الخروج عن حدود الشاشة
-        const padding = 10;
-        const w = toggleContainer.offsetWidth;
-        const h = toggleContainer.offsetHeight;
-        containerLeft = Math.max(padding, Math.min(containerLeft, window.innerWidth - w - padding));
-        containerTop = Math.max(padding, Math.min(containerTop, window.innerHeight - h - padding));
-        
-        toggleContainer.style.left = containerLeft + 'px';
-        toggleContainer.style.top = containerTop + 'px';
-        toggleContainer.style.right = 'auto';
-        toggleContainer.style.bottom = 'auto';
-        
-        const newEyeRect = eyeToggle.getBoundingClientRect();
-        savePos(newEyeRect.left + 'px', newEyeRect.top + 'px');
-        
+        savePos(standRect.left + 'px', standRect.top + 'px');
         localStorage.setItem('searchVisible', 'true');
     };
 
-    // استرجاع الحالة الأولى
+    // استرجاع الحالة الأولى عند تحميل الصفحة
     const savedTop = localStorage.getItem('eyeToggleTop');
     const savedLeft = localStorage.getItem('eyeToggleLeft');
     const searchVisible = localStorage.getItem('searchVisible') !== 'false';
     
     if (searchVisible) {
-        applyPos(toggleContainer, savedLeft, savedTop);
         toggleContainer.style.display = 'flex';
         toggleContainer.style.visibility = 'visible';
         eyeToggleStandalone.style.display = 'none';
         
-        // ✨ حركة التنبيه (Pulse) وإخفاء تلقائي لأول مرة فقط
+        if (savedLeft && savedTop) {
+            // ✅ إصلاح: لو الحاوية مفتوحة، نظبط مكانها بناءً على مكان العين المحفوظ
+            positionContainerByEye(parseFloat(savedLeft), parseFloat(savedTop));
+        } else {
+            toggleContainer.style.right = '20px';
+            toggleContainer.style.top = '20px';
+        }
+        
+        // حركة التنبيه (Pulse) لأول مرة
         if (!localStorage.getItem('eye_intro_done')) {
             setTimeout(() => {
                 eyeToggle.classList.add('attention-pulse');
@@ -159,14 +158,23 @@ export function setupEyeToggleSystem() {
                     eyeToggle.classList.remove('attention-pulse');
                     collapseContainer();
                     localStorage.setItem('eye_intro_done', 'true');
-                }, 2500); // تنبيه لمدة 2.5 ثانية
-            }, 1000); // يبدأ بعد ثانية من فتح الصفحة
+                }, 2500);
+            }, 1000);
         }
     } else {
-        applyPos(eyeToggleStandalone, savedLeft, savedTop);
         toggleContainer.style.display = 'none';
         toggleContainer.style.visibility = 'hidden';
         eyeToggleStandalone.style.display = 'flex';
+        
+        if (savedLeft && savedTop) {
+            eyeToggleStandalone.style.left = savedLeft;
+            eyeToggleStandalone.style.top = savedTop;
+            eyeToggleStandalone.style.right = 'auto';
+            eyeToggleStandalone.style.bottom = 'auto';
+        } else {
+            eyeToggleStandalone.style.top = '20px';
+            eyeToggleStandalone.style.right = '20px';
+        }
     }
 
     // --- نظام السحب (Pointer Events) ---
@@ -179,7 +187,6 @@ export function setupEyeToggleSystem() {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         
         pointerTarget = e.currentTarget;
-        // لو سحبنا من العين اللي جوه الحاوية، يبقى بنسحب الحاوية كلها
         dragTarget = (pointerTarget === eyeToggle) ? toggleContainer : eyeToggleStandalone;
         
         const rect = dragTarget.getBoundingClientRect();
@@ -230,10 +237,17 @@ export function setupEyeToggleSystem() {
         document.body.style.userSelect = '';
         
         if (isDragging) {
-            const rect = dragTarget.getBoundingClientRect();
-            savePos(rect.left + 'px', rect.top + 'px');
+            // حفظ المكان الجديد بعد السحب
+            if (dragTarget === eyeToggleStandalone) {
+                const rect = dragTarget.getBoundingClientRect();
+                savePos(rect.left + 'px', rect.top + 'px');
+            } else if (dragTarget === toggleContainer) {
+                // لو سحبنا الحاوية الكبيرة، بنحفظ مكان العين اللي جواها
+                const eyeRect = eyeToggle.getBoundingClientRect();
+                savePos(eyeRect.left + 'px', eyeRect.top + 'px');
+            }
         } else {
-            // لو مفيش سحب يبقى ده مجرد كليك
+            // كليك بدون سحب
             if (pointerTarget === eyeToggleStandalone) {
                 expandContainer();
             } else if (pointerTarget === eyeToggle) {
