@@ -206,14 +206,6 @@ function openImageLightbox(imagesList, startIndex) {
             position: relative;
         `;
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-        // ✅ السر هنا: الحاوية دي بتتوسط الصورة لو صغيرة، وبتمدد معاها لو طويلة عشان تسمح بالسكرول
->>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
-=======
-        // ✅ السر هنا: الحاوية دي بتتوسط الصورة لو صغيرة، وبتمدد معاها لو طويلة عشان تسمح بالسكرول
->>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
         const imgWrapper = document.createElement('div');
         imgWrapper.style.cssText = `
             min-height: 100%;
@@ -526,11 +518,12 @@ export async function updateWoodInterface() {
     const clipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
     clipPath.setAttribute("id", clipPathId);
 
+    // ✅ تعديل: تقصير الارتفاع لـ 2000 عشان يبعد عن شريط التنقل السفلي
     const clipRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     clipRect.setAttribute("x", "120");
     clipRect.setAttribute("y", "250");
     clipRect.setAttribute("width", "780");
-    clipRect.setAttribute("height", "2101");
+    clipRect.setAttribute("height", "2000");
     clipRect.setAttribute("rx", "15");
 
     clipPath.appendChild(clipRect);
@@ -538,17 +531,8 @@ export async function updateWoodInterface() {
 
     const scrollContent = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollContent.setAttribute("class", "scrollable-content");
-    scrollContent.setAttribute("clip-path", `url(#${clipPathId})`);
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-    const BOTTOM_PADDING = 9999999; 
-=======
-    const BOTTOM_PADDING = 100; 
->>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
-=======
-    const BOTTOM_PADDING = 100; 
->>>>>>> 0129b2785b9396da1fb129229d5b307bc4bbdea2
+    const BOTTOM_PADDING = 400; 
 
     const separatorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     separatorGroup.setAttribute("class", "subject-separator-group");
@@ -963,7 +947,7 @@ export async function updateWoodInterface() {
 
     yPosition += BOTTOM_PADDING;
     const totalContentHeight = yPosition - 250;
-    const needsScroll = totalContentHeight > 2101;
+    const needsScroll = totalContentHeight > 2000;
 
     if (needsScroll || noResultsShown) {
         const nameInputGroup = dynamicGroup.querySelector('.name-input-group');
@@ -975,7 +959,7 @@ export async function updateWoodInterface() {
     scrollContainerGroup.appendChild(separatorGroup);
     scrollContainerGroup.appendChild(scrollContent);
 
-    const maxScroll = Math.max(0, totalContentHeight - 2101);
+    const maxScroll = Math.max(0, totalContentHeight - 2000);
     addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight);
 
     dynamicGroup.appendChild(scrollContainerGroup);
