@@ -19,7 +19,7 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     const onDocument = (type, handler, options) =>
         document.addEventListener(type, handler, { ...options, signal: listeners.signal });
 
-    const viewHeight = 2101; // الارتفاع الثابت لمنطقة العرض
+    const viewHeight = 2101; 
 
     const scrollBarGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollBarGroup.setAttribute("class", "scroll-bar-group");
@@ -49,7 +49,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
         scrollContent.setAttribute("transform", `translate(0, ${-scrollOffset})`);
         separatorGroup.setAttribute("transform", `translate(0, ${-scrollOffset})`);
         
-        // حساب مكان شريط التمرير الأصفر
         const scrollRatio = scrollOffset / maxScroll;
         const handleY = 250 + scrollRatio * (viewHeight - handleHeight);
         scrollBarHandle.setAttribute("y", handleY);
