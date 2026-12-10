@@ -4,7 +4,7 @@
 
 let teardownPrevious = null;
 
-export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight) {
+export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight, totalPages = 1) {
     if (teardownPrevious) {
         teardownPrevious();
         teardownPrevious = null;
@@ -12,7 +12,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
 
     let scrollOffset = 0;
 
-    // ✅ لو مفيش محتوى زيادة يستاهل سكرول، متعملش شريط تمرير
     if (maxScroll <= 0) return;
 
     const listeners = new AbortController();
@@ -20,30 +19,60 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     const onDocument = (type, handler, options) =>
         document.addEventListener(type, handler, { ...options, signal: listeners.signal });
 
-    const viewHeight = 2101; 
+    const viewHeight = 2000;
+    const handleHeight = Math.max(80, (viewHeight / totalContentHeight) * viewHeight);
+    const handles = [];
 
     const scrollBarGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollBarGroup.setAttribute("class", "scroll-bar-group");
 
-    const scrollBarBg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    scrollBarBg.setAttribute("x", "910");
-    scrollBarBg.setAttribute("y", "250");
-    scrollBarBg.setAttribute("width", "12");
-    scrollBarBg.setAttribute("height", viewHeight.toString());
-    scrollBarBg.setAttribute("rx", "6");
-    scrollBarBg.style.fill = "rgba(255,255,255,0.1)";
+    for (let p = 0; p < totalPages; p++) {
+        const pageX = p * 1024;
 
-    const handleHeight = Math.max(80, (viewHeight / totalContentHeight) * viewHeight);
+        const scrollBarBg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        scrollBarBg.setAttribute("x", 910 + pageX);
+        scrollBarBg.setAttribute("y", "250");
+        scrollBarBg.setAttribute("width", "12");
+        scrollBarBg.setAttribute("height", viewHeight.toString());
+        scrollBarBg.setAttribute("rx", "6");
+        scrollBarBg.style.fill = "rgba(255,255,255,0.1)";
 
-    const scrollBarHandle = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    scrollBarHandle.setAttribute("x", "908");
-    scrollBarHandle.setAttribute("y", "250");
-    scrollBarHandle.setAttribute("width", "16");
-    scrollBarHandle.setAttribute("height", handleHeight);
-    scrollBarHandle.setAttribute("rx", "8");
-    scrollBarHandle.style.fill = "#ffca28";
-    scrollBarHandle.style.cursor = "grab";
-    scrollBarHandle.setAttribute("class", "scroll-handle");
+        const scrollBarHandle = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        scrollBarHandle.setAttribute("x", 908 + pageX);
+        scrollBarHandle.setAttribute("y", "250");
+        scrollBarHandle.setAttribute("width", "16");
+        scrollBarHandle.setAttribute("height", handleHeight);
+        scrollBarHandle.setAttribute("rx", "8");
+        scrollBarHandle.style.fill = "#ffca28";
+        scrollBarHandle.style.cursor = "grab";
+        scrollBarHandle.setAttribute("class", "scroll-handle");
+        
+        handles.push(scrollBarHandle);
+
+        scrollBarHandle.addEventListener('mousedown', (e) => {
+            dragState.active = true;
+            dragState.startY = e.clientY;
+            dragState.startOffset = scrollOffset;
+            dragState.moved = false;
+            dragState.isHandleDrag = true;
+            scrollBarHandle.style.cursor = 'grabbing';
+            e.preventDefault();
+            e.stopPropagation();
+        });
+
+        scrollBarHandle.addEventListener('touchstart', (e) => {
+            if (cancelDragIfMultiTouch(e)) return;
+            dragState.active = true;
+            dragState.startY = e.touches[0].clientY;
+            dragState.startOffset = scrollOffset;
+            dragState.moved = false;
+            dragState.isHandleDrag = true;
+            e.stopPropagation();
+        }, { passive: true });
+
+        scrollBarGroup.appendChild(scrollBarBg);
+        scrollBarGroup.appendChild(scrollBarHandle);
+    }
 
     function updateScroll(newOffset) {
         scrollOffset = Math.max(0, Math.min(maxScroll, newOffset));
@@ -52,7 +81,9 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
         
         const scrollRatio = scrollOffset / maxScroll;
         const handleY = 250 + scrollRatio * (viewHeight - handleHeight);
-        scrollBarHandle.setAttribute("y", handleY);
+        
+        // تحديث كل المؤشرات في كل الصفحات
+        handles.forEach(h => h.setAttribute("y", handleY));
     }
 
     const dragOverlay = document.createElementNS("http://www.w3.org/2000/svg", "rect");
@@ -89,17 +120,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
         dragState.moved = false;
         dragOverlay.style.cursor = 'grabbing';
         e.preventDefault();
-    });
-
-    scrollBarHandle.addEventListener('mousedown', (e) => {
-        dragState.active = true;
-        dragState.startY = e.clientY;
-        dragState.startOffset = scrollOffset;
-        dragState.moved = false;
-        dragState.isHandleDrag = true;
-        scrollBarHandle.style.cursor = 'grabbing';
-        e.preventDefault();
-        e.stopPropagation();
     });
 
     onDocument('mousemove', (e) => {
@@ -143,7 +163,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
         dragState.moved = false;
         dragState.isHandleDrag = false;
         dragOverlay.style.cursor = 'grab';
-        scrollBarHandle.style.cursor = 'grab';
     });
 
     // ==================== TOUCH ====================
@@ -162,16 +181,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
         dragState.startOffset = scrollOffset;
         dragState.moved = false;
         dragState.isHandleDrag = false;
-    }, { passive: true });
-
-    scrollBarHandle.addEventListener('touchstart', (e) => {
-        if (cancelDragIfMultiTouch(e)) return;
-        dragState.active = true;
-        dragState.startY = e.touches[0].clientY;
-        dragState.startOffset = scrollOffset;
-        dragState.moved = false;
-        dragState.isHandleDrag = true;
-        e.stopPropagation();
     }, { passive: true });
 
     onDocument('touchmove', (e) => {
@@ -227,8 +236,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
         updateScroll(scrollOffset + deltaPx);
     }, { passive: false });
 
-    scrollBarGroup.appendChild(scrollBarBg);
-    scrollBarGroup.appendChild(scrollBarHandle);
     scrollContainerGroup.appendChild(dragOverlay);
     scrollContainerGroup.appendChild(scrollBarGroup);
 }

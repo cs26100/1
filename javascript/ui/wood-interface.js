@@ -27,7 +27,7 @@ const ALLOWED_EXTENSIONS = [
     'pdf', 'png', 'jpg', 'jpeg', 'webp', 'gif', 'heic',
     'mp3', 'wav', 'm4a', 'aac', 'ogg', 'mp4', 'webm', 'pptx', 'ppt'
 ];
-const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif'];
+const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic'];
 const EXCLUDED_FILES = ['X.pdf'];
 
 const isExcludedFile = (path) => {
@@ -125,7 +125,7 @@ function normalizeRepoPath(p) {
 }
 
 // ============================================
-// 🖼️ معرض الصور (Lightbox) - الحل النهائي للصور الطويلة
+// 🖼️ معرض الصور (Lightbox)
 // ============================================
 let currentImageLightbox = null;
 
@@ -223,6 +223,17 @@ function openImageLightbox(imagesList, startIndex) {
             user-select: none; -webkit-user-drag: none;
             transition: width 0.2s ease;
         `;
+
+        img.onerror = () => {
+            img.style.display = 'none';
+            const errDiv = document.createElement('div');
+            errDiv.style.cssText = 'color: #fff; padding: 20px; text-align: center; font-family: Arial;';
+            errDiv.innerHTML = '⚠️ لا يمكن عرض هذه الصيغة في المتصفح.<br><br><button style="padding:10px 20px; border-radius:8px; border:0; background:#ffca28; font-weight:bold;">فتح خارجي</button>';
+            errDiv.querySelector('button').onclick = () => {
+                window.open(imgObj.rawUrl || imgObj.url, '_blank');
+            };
+            slide.appendChild(errDiv);
+        };
 
         let lastTap = 0;
         let isZoomed = false;
@@ -514,33 +525,31 @@ export async function updateWoodInterface() {
     const oldClips = mainSvg.querySelectorAll('clipPath[id^="window-clip"], clipPath[id^="imgclip-"]');
     oldClips.forEach(clip => clip.remove());
 
-    const clipPathId = "window-clip-" + Date.now();
-    const clipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
-    clipPath.setAttribute("id", clipPathId);
-
-    // ✅ تعديل: تقصير الارتفاع لـ 2000 عشان يبعد عن شريط التنقل السفلي
-    const clipRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    clipRect.setAttribute("x", "120");
-    clipRect.setAttribute("y", "250");
-    clipRect.setAttribute("width", "780");
-    clipRect.setAttribute("height", "2000");
-    clipRect.setAttribute("rx", "15");
-
-    clipPath.appendChild(clipRect);
-    mainSvg.querySelector('defs').appendChild(clipPath);
-
     const scrollContent = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollContent.setAttribute("class", "scrollable-content");
-
-    const BOTTOM_PADDING = 400; 
+    
+    // هنضيف صورة الخشب للصفحة الأولى هنا عشان الكود يكون موحد
+    const firstWoodBg = document.createElementNS("http://www.w3.org/2000/svg", "image");
+    firstWoodBg.setAttribute("href", "image/wood.webp");
+    firstWoodBg.setAttribute("x", "0");
+    firstWoodBg.setAttribute("y", "0");
+    firstWoodBg.setAttribute("width", "1024");
+    firstWoodBg.setAttribute("height", "2454");
+    scrollContent.appendChild(firstWoodBg);
 
     const separatorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     separatorGroup.setAttribute("class", "subject-separator-group");
-    separatorGroup.setAttribute("clip-path", `url(#${clipPathId})`);
 
     let yPosition = 250;
     let fileRowCounter = 0;
     let itemsAdded = 0;
+    let itemCount = 0;
+    let pageIndex = 0;
+    let pageX = 0;
+    let maxPageHeight = 250;
+
+    const ITEMS_PER_PAGE = 11;
+    const PAGE_WIDTH = 1024;
 
     const itemsBySubject = {};
     filteredData.forEach(item => {
@@ -559,9 +568,9 @@ export async function updateWoodInterface() {
         if (subjectIndex > 0 && itemsAdded > 0) {
             yPosition += 20;
             const separatorLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            separatorLine.setAttribute("x1", "120");
+            separatorLine.setAttribute("x1", 120 + pageX);
             separatorLine.setAttribute("y1", yPosition);
-            separatorLine.setAttribute("x2", "900");
+            separatorLine.setAttribute("x2", 900 + pageX);
             separatorLine.setAttribute("y2", yPosition);
             separatorLine.setAttribute("stroke", "#ffcc00");
             separatorLine.setAttribute("stroke-width", "4");
@@ -579,21 +588,40 @@ export async function updateWoodInterface() {
             const isImage = item.type === 'file' && isImageFile(item.path);
             const isFullWidth = item.type === 'dir' || isImage;
 
+            // ✅ التحقق من الحاجة لصفحة جديدة
+            if (itemCount > 0 && itemCount % ITEMS_PER_PAGE === 0) {
+                maxPageHeight = Math.max(maxPageHeight, yPosition);
+                pageIndex++;
+                pageX = pageIndex * PAGE_WIDTH;
+                yPosition = 250;
+                fileRowCounter = 0;
+
+                // إضافة صورة الخشب للصفحة الجديدة
+                const newWoodBg = document.createElementNS("http://www.w3.org/2000/svg", "image");
+                newWoodBg.setAttribute("href", "image/wood.webp");
+                newWoodBg.setAttribute("x", pageX);
+                newWoodBg.setAttribute("y", "0");
+                newWoodBg.setAttribute("width", PAGE_WIDTH);
+                newWoodBg.setAttribute("height", "2454");
+                scrollContent.appendChild(newWoodBg);
+            }
+
             if (isFullWidth && fileRowCounter > 0) {
                 if (fileRowCounter % 2 === 1) yPosition += 90;
                 fileRowCounter = 0;
             }
 
-            let x, width, height;
-            if (item.type === 'dir') { x = 120; width = 780; height = 200; }
-            else if (isImage) { x = 120; width = 780; height = 200; }
+            let baseX, width, height;
+            if (item.type === 'dir') { baseX = 120; width = 780; height = 200; }
+            else if (isImage) { baseX = 120; width = 780; height = 200; }
             else {
                 const isLeftColumn = fileRowCounter % 2 === 0;
-                x = isLeftColumn ? 120 : 550;
+                baseX = isLeftColumn ? 120 : 550;
                 width = 350;
                 height = 70;
             }
 
+            const x = baseX + pageX;
             const y = yPosition;
 
             const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -631,6 +659,7 @@ export async function updateWoodInterface() {
                 const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
                 const imageUrl = `${RAW_CONTENT_BASE}${encodedPath}`;
                 const cardUrl = getThumbUrl(item.path) || imageUrl;
+                const isHeic = item.path.toLowerCase().endsWith('.heic');
 
                 const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + "..." : cleanName;
 
@@ -677,7 +706,13 @@ export async function updateWoodInterface() {
                 imgElement.addEventListener('load', () => loadingText.remove());
                 imgElement.addEventListener('error', () => {
                     if (cardUrl !== imageUrl && imgElement.getAttribute("href") === cardUrl) {
-                        imgElement.setAttribute("href", imageUrl);
+                        if (isHeic) {
+                            loadingText.textContent = "⚠️ معاينة غير مدعومة";
+                            loadingText.setAttribute("fill", "#ffca28");
+                            imgElement.remove();
+                        } else {
+                            imgElement.setAttribute("href", imageUrl);
+                        }
                         return;
                     }
                     loadingText.textContent = "⚠️ الصورة غير متاحة";
@@ -753,11 +788,17 @@ export async function updateWoodInterface() {
                     resetBrowserZoom();
                     const imageList = filteredData
                         .filter(i => i.type === 'file' && isImageFile(i.path))
-                        .map(i => ({
-                            url: `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`,
-                            name: i.name.replace(/\.[^/.]+$/, "")
-                        }));
-                    const currentIndex = imageList.findIndex(i => i.url === imageUrl);
+                        .map(i => {
+                            const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
+                            const thumbUrl = getThumbUrl(i.path);
+                            const isHeicItem = i.path.toLowerCase().endsWith('.heic');
+                            return {
+                                url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
+                                rawUrl: rawUrl,
+                                name: i.name.replace(/\.[^/.]+$/, "")
+                            };
+                        });
+                    const currentIndex = imageList.findIndex(i => i.rawUrl === imageUrl);
                     openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
                 });
 
@@ -886,6 +927,9 @@ export async function updateWoodInterface() {
 
             scrollContent.appendChild(g);
             itemsAdded++;
+            itemCount++;
+
+            maxPageHeight = Math.max(maxPageHeight, yPosition + height);
 
             if (isFullWidth) {
                 yPosition += height + 20;
@@ -943,13 +987,14 @@ export async function updateWoodInterface() {
         noResultsGroup.appendChild(subText);
         scrollContent.appendChild(noResultsGroup);
         yPosition += 200;
+        maxPageHeight = Math.max(maxPageHeight, yPosition);
     }
 
+    const BOTTOM_PADDING = 400;
     yPosition += BOTTOM_PADDING;
-    const totalContentHeight = yPosition - 250;
-    const needsScroll = totalContentHeight > 2000;
+    maxPageHeight = Math.max(maxPageHeight, yPosition);
 
-    if (needsScroll || noResultsShown) {
+    if (maxPageHeight > 2000 || noResultsShown) {
         const nameInputGroup = dynamicGroup.querySelector('.name-input-group');
         if (nameInputGroup) nameInputGroup.style.display = 'none';
     } else {
@@ -959,8 +1004,8 @@ export async function updateWoodInterface() {
     scrollContainerGroup.appendChild(separatorGroup);
     scrollContainerGroup.appendChild(scrollContent);
 
-    const maxScroll = Math.max(0, totalContentHeight - 2000);
-    addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight);
+    const maxScroll = Math.max(0, maxPageHeight - 2000);
+    addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, maxPageHeight, pageIndex + 1);
 
     dynamicGroup.appendChild(scrollContainerGroup);
 
