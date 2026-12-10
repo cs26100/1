@@ -10,7 +10,6 @@ import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '.
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
 import { isNativeApp } from '../features/sync-local.js';
 import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
-import { addScrollSystem } from './scroll-system.js';
 import {
     setupGroupChangeButton,
     setupGroupSelectionButtons,
@@ -519,37 +518,34 @@ export async function updateWoodInterface() {
         return a.name.localeCompare(b.name);
     });
 
-    const scrollContainerGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    scrollContainerGroup.setAttribute("class", "scroll-container-group");
-
-    const oldClips = mainSvg.querySelectorAll('clipPath[id^="window-clip"], clipPath[id^="imgclip-"]');
-    oldClips.forEach(clip => clip.remove());
-
     const scrollContent = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    scrollContent.setAttribute("class", "scrollable-content");
-    
-    // هنضيف صورة الخشب للصفحة الأولى هنا عشان الكود يكون موحد
-    const firstWoodBg = document.createElementNS("http://www.w3.org/2000/svg", "image");
-    firstWoodBg.setAttribute("href", "image/wood.webp");
-    firstWoodBg.setAttribute("x", "0");
-    firstWoodBg.setAttribute("y", "0");
-    firstWoodBg.setAttribute("width", "1024");
-    firstWoodBg.setAttribute("height", "2454");
-    scrollContent.appendChild(firstWoodBg);
+    scrollContent.setAttribute("class", "wood-content-group");
 
-    const separatorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    separatorGroup.setAttribute("class", "subject-separator-group");
+    const oldClips = mainSvg.querySelectorAll('clipPath[id^="imgclip-"]');
+    oldClips.forEach(clip => clip.remove());
 
     let yPosition = 250;
     let fileRowCounter = 0;
     let itemsAdded = 0;
-    let itemCount = 0;
+    let itemsOnPage = 0;
     let pageIndex = 0;
-    let pageX = 0;
-    let maxPageHeight = 250;
-
-    const ITEMS_PER_PAGE = 11;
+    
+    // ✅ الصفحة الأولى تشيل 10 عناصر، والباقي 11
+    let maxItemsForPage = 10;
     const PAGE_WIDTH = 1024;
+
+    // دالة لإضافة صورة الخشب
+    const addWoodBg = (index) => {
+        const bg = document.createElementNS("http://www.w3.org/2000/svg", "image");
+        bg.setAttribute("href", "image/wood.webp");
+        bg.setAttribute("x", (index * PAGE_WIDTH).toString());
+        bg.setAttribute("y", "0");
+        bg.setAttribute("width", PAGE_WIDTH.toString());
+        bg.setAttribute("height", "2454");
+        scrollContent.appendChild(bg);
+    };
+
+    addWoodBg(0); // الصفحة الأولى
 
     const itemsBySubject = {};
     filteredData.forEach(item => {
@@ -566,18 +562,29 @@ export async function updateWoodInterface() {
         const isSubjectSection = subjectKey !== 'other';
 
         if (subjectIndex > 0 && itemsAdded > 0) {
+            // التحقق لو محتاجين صفحة جديدة قبل ما نرسم الخط الفاصل
+            if (itemsOnPage >= maxItemsForPage || yPosition > 2200) {
+                pageIndex++;
+                yPosition = 250;
+                fileRowCounter = 0;
+                itemsOnPage = 0;
+                maxItemsForPage = 11; // ✅ بعد الصفحة الأولى، نشيل 11
+                addWoodBg(pageIndex);
+            }
+
             yPosition += 20;
+            const pageX = pageIndex * PAGE_WIDTH;
             const separatorLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            separatorLine.setAttribute("x1", 120 + pageX);
-            separatorLine.setAttribute("y1", yPosition);
-            separatorLine.setAttribute("x2", 900 + pageX);
-            separatorLine.setAttribute("y2", yPosition);
+            separatorLine.setAttribute("x1", (120 + pageX).toString());
+            separatorLine.setAttribute("y1", yPosition.toString());
+            separatorLine.setAttribute("x2", (900 + pageX).toString());
+            separatorLine.setAttribute("y2", yPosition.toString());
             separatorLine.setAttribute("stroke", "#ffcc00");
             separatorLine.setAttribute("stroke-width", "4");
             separatorLine.setAttribute("stroke-dasharray", "15,8");
             separatorLine.setAttribute("opacity", "0.9");
             separatorLine.setAttribute("stroke-linecap", "round");
-            separatorGroup.appendChild(separatorLine);
+            scrollContent.appendChild(separatorLine);
             yPosition += 40;
             fileRowCounter = 0;
         }
@@ -587,24 +594,6 @@ export async function updateWoodInterface() {
 
             const isImage = item.type === 'file' && isImageFile(item.path);
             const isFullWidth = item.type === 'dir' || isImage;
-
-            // ✅ التحقق من الحاجة لصفحة جديدة
-            if (itemCount > 0 && itemCount % ITEMS_PER_PAGE === 0) {
-                maxPageHeight = Math.max(maxPageHeight, yPosition);
-                pageIndex++;
-                pageX = pageIndex * PAGE_WIDTH;
-                yPosition = 250;
-                fileRowCounter = 0;
-
-                // إضافة صورة الخشب للصفحة الجديدة
-                const newWoodBg = document.createElementNS("http://www.w3.org/2000/svg", "image");
-                newWoodBg.setAttribute("href", "image/wood.webp");
-                newWoodBg.setAttribute("x", pageX);
-                newWoodBg.setAttribute("y", "0");
-                newWoodBg.setAttribute("width", PAGE_WIDTH);
-                newWoodBg.setAttribute("height", "2454");
-                scrollContent.appendChild(newWoodBg);
-            }
 
             if (isFullWidth && fileRowCounter > 0) {
                 if (fileRowCounter % 2 === 1) yPosition += 90;
@@ -621,7 +610,17 @@ export async function updateWoodInterface() {
                 height = 70;
             }
 
-            const x = baseX + pageX;
+            // ✅ التحقق من الحاجة لصفحة جديدة (بناءً على عدد العناصر أو الطول)
+            if (itemsOnPage >= maxItemsForPage || (yPosition + height > 2350)) {
+                pageIndex++;
+                yPosition = 250;
+                fileRowCounter = 0;
+                itemsOnPage = 0;
+                maxItemsForPage = 11; // ✅ أي صفحة جديدة بعد الأولى تشيل 11
+                addWoodBg(pageIndex);
+            }
+
+            const x = baseX + (pageIndex * PAGE_WIDTH);
             const y = yPosition;
 
             const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -927,9 +926,7 @@ export async function updateWoodInterface() {
 
             scrollContent.appendChild(g);
             itemsAdded++;
-            itemCount++;
-
-            maxPageHeight = Math.max(maxPageHeight, yPosition + height);
+            itemsOnPage++;
 
             if (isFullWidth) {
                 yPosition += height + 20;
@@ -951,9 +948,10 @@ export async function updateWoodInterface() {
     if (noResultsShown) {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         noResultsGroup.setAttribute("class", "no-results-group");
+        const pageX = pageIndex * PAGE_WIDTH;
 
         const icon = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        icon.setAttribute("x", "510");
+        icon.setAttribute("x", 510 + pageX);
         icon.setAttribute("y", "700");
         icon.setAttribute("text-anchor", "middle");
         icon.style.fontSize = "100px";
@@ -961,7 +959,7 @@ export async function updateWoodInterface() {
         icon.textContent = "🔍";
 
         const mainText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        mainText.setAttribute("x", "510");
+        mainText.setAttribute("x", 510 + pageX);
         mainText.setAttribute("y", "820");
         mainText.setAttribute("text-anchor", "middle");
         mainText.setAttribute("fill", "#ffca28");
@@ -972,7 +970,7 @@ export async function updateWoodInterface() {
         mainText.textContent = "لا توجد ملفات تطابق البحث";
 
         const subText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        subText.setAttribute("x", "510");
+        subText.setAttribute("x", 510 + pageX);
         subText.setAttribute("y", "880");
         subText.setAttribute("text-anchor", "middle");
         subText.setAttribute("fill", "#888");
@@ -986,28 +984,15 @@ export async function updateWoodInterface() {
         noResultsGroup.appendChild(mainText);
         noResultsGroup.appendChild(subText);
         scrollContent.appendChild(noResultsGroup);
-        yPosition += 200;
-        maxPageHeight = Math.max(maxPageHeight, yPosition);
     }
 
-    const BOTTOM_PADDING = 400;
-    yPosition += BOTTOM_PADDING;
-    maxPageHeight = Math.max(maxPageHeight, yPosition);
+    const nameInputGroup = dynamicGroup.querySelector('.name-input-group');
+    if (nameInputGroup) nameInputGroup.style.display = 'none';
 
-    if (maxPageHeight > 2000 || noResultsShown) {
-        const nameInputGroup = dynamicGroup.querySelector('.name-input-group');
-        if (nameInputGroup) nameInputGroup.style.display = 'none';
-    } else {
-        renderNameInput();
-    }
-
-    scrollContainerGroup.appendChild(separatorGroup);
-    scrollContainerGroup.appendChild(scrollContent);
-
-    const maxScroll = Math.max(0, maxPageHeight - 2000);
-    addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, maxPageHeight, pageIndex + 1);
-
-    dynamicGroup.appendChild(scrollContainerGroup);
+    dynamicGroup.appendChild(scrollContent);
+    
+    // ✅ تحديث أبعاد الـ SVG عشان تسمح بالسحب الأفقي
+    updateDynamicSizes();
 
     _hasRenderedWood = true;
 }
@@ -1025,61 +1010,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function renderNameInput() {
-    const dynamicGroup = document.getElementById('dynamic-links-group');
-    if (!dynamicGroup) return;
-
-    const oldInput = dynamicGroup.querySelector('.name-input-group');
-    if (oldInput) oldInput.remove();
-
-    const inputGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    inputGroup.setAttribute("class", "name-input-group");
-
-    const containerWidth = 1024;
-    const inputWidth = 780;
-    const centerX = (containerWidth - inputWidth) / 2;
-    const inputY = 2375;
-
-    const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-    bg.setAttribute("x", centerX);
-    bg.setAttribute("y", inputY);
-    bg.setAttribute("width", inputWidth);
-    bg.setAttribute("height", "60");
-    bg.setAttribute("rx", "10");
-    bg.style.fill = "rgba(0,0,0,0.7)";
-    bg.style.stroke = "#ffca28";
-    bg.style.strokeWidth = "2";
-
-    const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    label.setAttribute("x", containerWidth / 2);
-    label.setAttribute("y", inputY + 30);
-    label.setAttribute("text-anchor", "middle");
-    label.setAttribute("fill", "white");
-    label.style.fontSize = "18px";
-    label.style.fontWeight = "bold";
-
-    const currentName = localStorage.getItem('user_real_name');
-    label.textContent = currentName ? `مرحباً ${currentName} - اضغط للتعديل` : "اضغط هنا لإدخال اسمك";
-
-    inputGroup.appendChild(bg);
-    inputGroup.appendChild(label);
-    inputGroup.style.cursor = "pointer";
-
-    inputGroup.onclick = () => {
-        const currentName = localStorage.getItem('user_real_name');
-        const promptMessage = currentName ?
-            `الاسم الحالي: ${currentName}\nأدخل اسم جديد أو اترك فارغاً للإلغاء:` :
-            "ما اسمك؟";
-        const name = prompt(promptMessage, currentName || "");
-        if (name !== null && name.trim()) {
-            localStorage.setItem('user_real_name', name.trim());
-            if (typeof trackNameChange === 'function') trackNameChange(name.trim());
-            updateWelcomeMessages();
-            updateWoodInterface();
-            alert("أهلاً بك يا " + name.trim());
-        }
-    };
-
-    dynamicGroup.appendChild(inputGroup);
+    // مبقاش محتاجينها هنا عشان شلنا السكرول الرأسي
 }
 
 export function updateWelcomeMessages() {
