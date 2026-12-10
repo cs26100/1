@@ -68,7 +68,6 @@ export function setupEyeToggleSystem() {
 
     if (moveToggle) moveToggle.style.display = 'none';
 
-    // تصفير إعدادات الـ CSS الافتراضية لمنع التعارض
     toggleContainer.style.right = 'auto';
     toggleContainer.style.bottom = 'auto';
     eyeToggleStandalone.style.right = 'auto';
@@ -105,43 +104,45 @@ export function setupEyeToggleSystem() {
     const collapseContainer = () => {
         const eyeRect = eyeToggle.getBoundingClientRect();
         
-        document.body.classList.remove('search-is-open'); // ✅ إخفاء الحاوية وإظهار العين المستقلة
+        document.body.classList.remove('search-is-open'); 
 
         eyeToggleStandalone.style.left = eyeRect.left + 'px';
         eyeToggleStandalone.style.top = eyeRect.top + 'px';
         
         savePos(eyeRect.left + 'px', eyeRect.top + 'px');
         localStorage.setItem('searchVisible', 'false');
+        
+        // ✅ إصلاح: إجبار العين على الظهور بعد اختفاء الحاوية
+        toggleContainer.style.visibility = 'visible';
+        eyeToggleStandalone.style.visibility = 'visible';
     };
 
     const expandContainer = () => {
         const standRect = eyeToggleStandalone.getBoundingClientRect();
         
-        document.body.classList.add('search-is-open'); // ✅ إظهار الحاوية وإخفاء العين المستقلة
+        document.body.classList.add('search-is-open');
 
         positionContainerByEye(standRect.left, standRect.top);
         
         savePos(standRect.left + 'px', standRect.top + 'px');
         localStorage.setItem('searchVisible', 'true');
+        
+        // ✅ إصلاح: إجبار الحاوية على الظهور
+        toggleContainer.style.visibility = 'visible';
+        eyeToggleStandalone.style.visibility = 'visible';
     };
 
-    // ============================================
-    // ✅ الحل السحري: إخفاء - حساب - إظهار
-    // ============================================
     const savedTop = localStorage.getItem('eyeToggleTop');
     const savedLeft = localStorage.getItem('eyeToggleLeft');
     const searchVisible = localStorage.getItem('searchVisible') !== 'false';
     
-    // 1. إخفاء العناصر مؤقتاً باستخدام visibility
-    toggleContainer.style.visibility = 'hidden';
-    eyeToggleStandalone.style.visibility = 'hidden';
-    
-    // 2. نستنى فريم واحد
-    requestAnimationFrame(() => {
-        if (searchVisible) {
-            document.body.classList.add('search-is-open');
+    if (searchVisible) {
+        document.body.classList.add('search-is-open');
+        toggleContainer.style.visibility = 'hidden';
+        eyeToggleStandalone.style.visibility = 'hidden';
+        
+        requestAnimationFrame(() => {
             toggleContainer.style.visibility = 'visible';
-            
             if (savedLeft && savedTop) {
                 positionContainerByEye(parseFloat(savedLeft), parseFloat(savedTop));
             } else {
@@ -149,7 +150,6 @@ export function setupEyeToggleSystem() {
                 toggleContainer.style.top = '20px';
             }
 
-            // حركة التنبيه (Pulse) لأول مرة فقط
             if (!localStorage.getItem('eye_intro_done')) {
                 setTimeout(() => {
                     eyeToggle.classList.add('attention-pulse');
@@ -160,10 +160,14 @@ export function setupEyeToggleSystem() {
                     }, 2500);
                 }, 1000);
             }
-        } else {
-            document.body.classList.remove('search-is-open');
+        });
+    } else {
+        document.body.classList.remove('search-is-open');
+        toggleContainer.style.visibility = 'hidden';
+        eyeToggleStandalone.style.visibility = 'hidden';
+        
+        requestAnimationFrame(() => {
             eyeToggleStandalone.style.visibility = 'visible';
-            
             if (savedLeft && savedTop) {
                 eyeToggleStandalone.style.left = savedLeft;
                 eyeToggleStandalone.style.top = savedTop;
@@ -171,8 +175,8 @@ export function setupEyeToggleSystem() {
                 eyeToggleStandalone.style.left = '20px';
                 eyeToggleStandalone.style.top = '20px';
             }
-        }
-    });
+        });
+    }
 
     // --- نظام السحب (Pointer Events) ---
     let isDragging = false;
