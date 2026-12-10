@@ -136,6 +136,8 @@ export function closeImageLightbox() {
 }
 
 function openImageLightbox(imagesList, startIndex) {
+    if (!imagesList || imagesList.length === 0 || !imagesList[startIndex]) return;
+    
     if (currentImageLightbox) {
         currentImageLightbox.remove();
         currentImageLightbox = null;
@@ -300,12 +302,10 @@ async function cleanStaleSWCache() {
                         if (entry) {
                             if (vParam && entry.sha && !entry.sha.startsWith(vParam) && !filePath.startsWith('thumbs/')) {
                                 await cache.delete(req);
-                                console.log(`Removed old cached version: ${filePath}`);
                             }
                         } else {
                             if (!filePath.startsWith('thumbs/')) {
                                 await cache.delete(req);
-                                console.log(`Removed deleted file from cache: ${filePath}`);
                             }
                         }
                     }
@@ -325,7 +325,7 @@ export async function updateWoodInterface() {
     const mainSvg = document.getElementById('main-svg');
     const searchInput = document.getElementById('search-input');
 
-    if (!dynamicGroup || !backBtnText) return;
+    if (!dynamicGroup || !backBtnText || !mainSvg) return;
 
     dynamicGroup.querySelectorAll('.wood-folder-group, .wood-file-group, .scroll-container-group, .subject-separator-group, .scroll-bar-group, .window-frame, .api-error-group')
         .forEach(el => el.remove());
@@ -530,11 +530,10 @@ export async function updateWoodInterface() {
     let itemsOnPage = 0;
     let pageIndex = 0;
     
-    // ✅ الصفحة الأولى تشيل 10 عناصر، والباقي 11
-    let maxItemsForPage = 10;
+    // الصفحة الأولى تشيل 9 عناصر
+    let maxItemsForPage = 9;
     const PAGE_WIDTH = 1024;
 
-    // دالة لإضافة صورة الخشب
     const addWoodBg = (index) => {
         const bg = document.createElementNS("http://www.w3.org/2000/svg", "image");
         bg.setAttribute("href", "image/wood.webp");
@@ -545,7 +544,7 @@ export async function updateWoodInterface() {
         scrollContent.appendChild(bg);
     };
 
-    addWoodBg(0); // الصفحة الأولى
+    addWoodBg(0);
 
     const itemsBySubject = {};
     filteredData.forEach(item => {
@@ -562,13 +561,12 @@ export async function updateWoodInterface() {
         const isSubjectSection = subjectKey !== 'other';
 
         if (subjectIndex > 0 && itemsAdded > 0) {
-            // التحقق لو محتاجين صفحة جديدة قبل ما نرسم الخط الفاصل
             if (itemsOnPage >= maxItemsForPage || yPosition > 2200) {
                 pageIndex++;
-                yPosition = 250;
+                yPosition = (pageIndex === 0 ? 250 : 150);
                 fileRowCounter = 0;
                 itemsOnPage = 0;
-                maxItemsForPage = 11; // ✅ بعد الصفحة الأولى، نشيل 11
+                maxItemsForPage = 11;
                 addWoodBg(pageIndex);
             }
 
@@ -610,13 +608,12 @@ export async function updateWoodInterface() {
                 height = 70;
             }
 
-            // ✅ التحقق من الحاجة لصفحة جديدة (بناءً على عدد العناصر أو الطول)
-            if (itemsOnPage >= maxItemsForPage || (yPosition + height > 2350)) {
+            if (itemsOnPage >= maxItemsForPage || (yPosition + height > 2454)) {
                 pageIndex++;
-                yPosition = 250;
+                yPosition = (pageIndex === 0 ? 250 : 150);
                 fileRowCounter = 0;
                 itemsOnPage = 0;
-                maxItemsForPage = 11; // ✅ أي صفحة جديدة بعد الأولى تشيل 11
+                maxItemsForPage = 11;
                 addWoodBg(pageIndex);
             }
 
@@ -778,7 +775,21 @@ export async function updateWoodInterface() {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         resetBrowserZoom();
-                        openImageLightbox(imageUrl, cleanName);
+                        
+                        const imageList = filteredData
+                            .filter(i => i.type === 'file' && isImageFile(i.path))
+                            .map(i => {
+                                const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
+                                const thumbUrl = getThumbUrl(i.path);
+                                const isHeicItem = i.path.toLowerCase().endsWith('.heic');
+                                return {
+                                    url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
+                                    rawUrl: rawUrl,
+                                    name: i.name.replace(/\.[^/.]+$/, "")
+                                };
+                            });
+                        const currentIndex = imageList.findIndex(i => i.rawUrl === imageUrl);
+                        openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
                     }
                 });
 
@@ -929,7 +940,7 @@ export async function updateWoodInterface() {
             itemsOnPage++;
 
             if (isFullWidth) {
-                yPosition += height + 20;
+                yPosition += height + (pageIndex === 0 ? 20 : 10); 
                 fileRowCounter = 0;
             } else {
                 fileRowCounter++;
@@ -991,8 +1002,8 @@ export async function updateWoodInterface() {
 
     dynamicGroup.appendChild(scrollContent);
     
-    // ✅ تحديث أبعاد الـ SVG عشان تسمح بالسحب الأفقي
-    updateDynamicSizes();
+    const totalWidth = (pageIndex + 1) * PAGE_WIDTH;
+    mainSvg.setAttribute('viewBox', `0 0 ${totalWidth} 2454`);
 
     _hasRenderedWood = true;
 }
@@ -1009,9 +1020,7 @@ if (typeof window !== 'undefined') {
     });
 }
 
-export function renderNameInput() {
-    // مبقاش محتاجينها هنا عشان شلنا السكرول الرأسي
-}
+export function renderNameInput() {}
 
 export function updateWelcomeMessages() {
     const displayName = getDisplayName();
@@ -1092,8 +1101,6 @@ export function preventInteractionWhenHidden() {
         searchContainer.style.pointerEvents = 'none';
         searchContainer.style.visibility = 'hidden';
     }
-
-    console.log('✅ إصلاح زر العين 👁️ نشط');
 }
 
 export function initWoodUI() {
