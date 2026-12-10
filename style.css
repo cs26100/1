@@ -1047,7 +1047,6 @@ html, body {
   transition: all 0.2s ease;
   pointer-events: auto;
 }
-
 #js-toggle-container.fully-hidden {
   display: none !important;
   pointer-events: none !important;

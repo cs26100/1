@@ -57,22 +57,6 @@ export function setupSearchInput(updateWoodInterface) {
     }, 150));
 }
 
-export function setupEyeToggleSystem() {
-    const eyeToggle = document.getElementById('eye-toggle');
-    const eyeToggleStandalone = document.getElementById('eye-toggle-standalone');
-    const searchContainer = document.getElementById('search-container');
-    const toggleContainer = document.getElementById('js-toggle-container');
-    const moveToggle = document.getElementById('move-toggle');
-
-    if (!eyeToggle || !searchContainer || !toggleContainer || !eyeToggleStandalone) return;
-
-    if (moveToggle) moveToggle.style.display = 'none';
-
-    const savePos = (left, top) => {
-        localStorage.setItem('eyeToggleLeft', left);
-        localStorage.setItem('eyeToggleTop', top);
-    };
-
     // ✅ دالة جديدة: تضع الحاوية بحيث تكون العين الداخلية في مكان محدد بالظبط
     const positionContainerByEye = (eyeLeft, eyeTop) => {
         // نصفّر مكان الحاوية عشان نقيس المسافة بين حرف الحاوية وحرف العين الداخلية
@@ -176,6 +160,130 @@ export function setupEyeToggleSystem() {
             eyeToggleStandalone.style.right = '20px';
         }
     }
+export function setupEyeToggleSystem() {
+    const eyeToggle = document.getElementById('eye-toggle');
+    const eyeToggleStandalone = document.getElementById('eye-toggle-standalone');
+    const searchContainer = document.getElementById('search-container');
+    const toggleContainer = document.getElementById('js-toggle-container');
+    const moveToggle = document.getElementById('move-toggle');
+
+    if (!eyeToggle || !searchContainer || !toggleContainer || !eyeToggleStandalone) return;
+
+    if (moveToggle) moveToggle.style.display = 'none';
+
+    // تصفير إعدادات الـ CSS الافتراضية لمنع التعارض
+    toggleContainer.style.right = 'auto';
+    toggleContainer.style.bottom = 'auto';
+    eyeToggleStandalone.style.right = 'auto';
+    eyeToggleStandalone.style.bottom = 'auto';
+
+    const savePos = (left, top) => {
+        localStorage.setItem('eyeToggleLeft', left);
+        localStorage.setItem('eyeToggleTop', top);
+    };
+
+    const positionContainerByEye = (eyeLeft, eyeTop) => {
+        toggleContainer.style.left = '0px';
+        toggleContainer.style.top = '0px';
+        
+        void toggleContainer.offsetWidth; 
+
+        const eyeRect = eyeToggle.getBoundingClientRect();
+        const offsetX = eyeRect.left;
+        const offsetY = eyeRect.top;
+
+        let containerLeft = eyeLeft - offsetX;
+        let containerTop = eyeTop - offsetY;
+
+        const padding = 10;
+        const w = toggleContainer.offsetWidth;
+        const h = toggleContainer.offsetHeight;
+        containerLeft = Math.max(padding, Math.min(containerLeft, window.innerWidth - w - padding));
+        containerTop = Math.max(padding, Math.min(containerTop, window.innerHeight - h - padding));
+
+        toggleContainer.style.left = containerLeft + 'px';
+        toggleContainer.style.top = containerTop + 'px';
+    };
+
+    const collapseContainer = () => {
+        const eyeRect = eyeToggle.getBoundingClientRect();
+        toggleContainer.style.display = 'none';
+        toggleContainer.style.visibility = 'hidden';
+        
+        eyeToggleStandalone.style.display = 'flex';
+        eyeToggleStandalone.style.visibility = 'visible';
+        eyeToggleStandalone.style.left = eyeRect.left + 'px';
+        eyeToggleStandalone.style.top = eyeRect.top + 'px';
+        
+        savePos(eyeRect.left + 'px', eyeRect.top + 'px');
+        localStorage.setItem('searchVisible', 'false');
+    };
+
+    const expandContainer = () => {
+        const standRect = eyeToggleStandalone.getBoundingClientRect();
+        
+        eyeToggleStandalone.style.display = 'none';
+        toggleContainer.style.display = 'flex';
+        toggleContainer.style.visibility = 'visible';
+        
+        positionContainerByEye(standRect.left, standRect.top);
+        
+        savePos(standRect.left + 'px', standRect.top + 'px');
+        localStorage.setItem('searchVisible', 'true');
+    };
+
+    // ============================================
+    // ✅ الحل السحري: إخفاء - حساب - إظهار
+    // ============================================
+    const savedTop = localStorage.getItem('eyeToggleTop');
+    const savedLeft = localStorage.getItem('eyeToggleLeft');
+    const searchVisible = localStorage.getItem('searchVisible') !== 'false';
+    
+    // 1. إخفاء العناصر مؤقتاً باستخدام visibility (عشان المتصفح يقدر يقيس مساحتهم)
+    toggleContainer.style.display = 'flex';
+    toggleContainer.style.visibility = 'hidden';
+    eyeToggleStandalone.style.display = 'flex';
+    eyeToggleStandalone.style.visibility = 'hidden';
+    
+    // 2. نستنى فريم واحد (60 جزء من الثانية) لحد ما المتصفح يجهز الـ DOM
+    requestAnimationFrame(() => {
+        if (searchVisible) {
+            // إظهار الحاوية وإخفاء العين المستقلة
+            toggleContainer.style.visibility = 'visible';
+            eyeToggleStandalone.style.display = 'none';
+            
+            if (savedLeft && savedTop) {
+                positionContainerByEye(parseFloat(savedLeft), parseFloat(savedTop));
+            } else {
+                toggleContainer.style.left = '20px';
+                toggleContainer.style.top = '20px';
+            }
+
+            // حركة التنبيه (Pulse) لأول مرة فقط
+            if (!localStorage.getItem('eye_intro_done')) {
+                setTimeout(() => {
+                    eyeToggle.classList.add('attention-pulse');
+                    setTimeout(() => {
+                        eyeToggle.classList.remove('attention-pulse');
+                        collapseContainer();
+                        localStorage.setItem('eye_intro_done', 'true');
+                    }, 2500);
+                }, 1000);
+            }
+        } else {
+            // إظهار العين المستقلة وإخفاء الحاوية
+            toggleContainer.style.display = 'none';
+            eyeToggleStandalone.style.visibility = 'visible';
+            
+            if (savedLeft && savedTop) {
+                eyeToggleStandalone.style.left = savedLeft;
+                eyeToggleStandalone.style.top = savedTop;
+            } else {
+                eyeToggleStandalone.style.left = '20px';
+                eyeToggleStandalone.style.top = '20px';
+            }
+        }
+    });
 
     // --- نظام السحب (Pointer Events) ---
     let isDragging = false;
@@ -226,8 +334,6 @@ export function setupEyeToggleSystem() {
             
             dragTarget.style.left = newLeft + 'px';
             dragTarget.style.top = newTop + 'px';
-            dragTarget.style.right = 'auto';
-            dragTarget.style.bottom = 'auto';
         }
     };
 
@@ -237,17 +343,14 @@ export function setupEyeToggleSystem() {
         document.body.style.userSelect = '';
         
         if (isDragging) {
-            // حفظ المكان الجديد بعد السحب
             if (dragTarget === eyeToggleStandalone) {
                 const rect = dragTarget.getBoundingClientRect();
                 savePos(rect.left + 'px', rect.top + 'px');
             } else if (dragTarget === toggleContainer) {
-                // لو سحبنا الحاوية الكبيرة، بنحفظ مكان العين اللي جواها
                 const eyeRect = eyeToggle.getBoundingClientRect();
                 savePos(eyeRect.left + 'px', eyeRect.top + 'px');
             }
         } else {
-            // كليك بدون سحب
             if (pointerTarget === eyeToggleStandalone) {
                 expandContainer();
             } else if (pointerTarget === eyeToggle) {

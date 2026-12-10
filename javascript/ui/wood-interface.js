@@ -136,184 +136,133 @@ export function closeImageLightbox() {
     return true;
 }
 
-function openImageLightbox(imageSrc, fileName) {
+function openImageLightbox(imagesList, startIndex) {
     if (currentImageLightbox) {
         currentImageLightbox.remove();
         currentImageLightbox = null;
     }
 
-    // إضافة ستايلات الزوم والحركة
-    if (!document.getElementById('wood-lightbox-style')) {
-        const style = document.createElement('style');
-        style.id = 'wood-lightbox-style';
-        style.textContent = `
-            @keyframes woodFadeIn { from { opacity:0 } to { opacity:1 } }
-            .img-wrapper {
-                width: 100%; height: 100%;
-                display: flex; align-items: center; justify-content: center;
-                transition: transform 0.1s ease-out;
-                transform-origin: center center;
-            }
-            .img-wrapper.dragging { transition: none; }
-        `;
-        document.head.appendChild(style);
-    }
-
     const lightbox = document.createElement('div');
     lightbox.style.cssText = `
         position: fixed; inset: 0;
-        background: rgba(0,0,0,0.96);
-        z-index: 999999;
+        background: #000; z-index: 999999;
         display: flex; flex-direction: column;
-        align-items: center; justify-content: center;
-        padding: 20px; box-sizing: border-box;
-        animation: woodFadeIn 0.25s ease;
         overflow: hidden;
-        touch-action: none;
     `;
 
-    // زر الإغلاق
+    // شريط علوي فيه اسم الصورة وزر الإغلاق
+    const header = document.createElement('div');
+    header.style.cssText = `
+        position: absolute; top: 0; left: 0; right: 0;
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 15px 20px; z-index: 10;
+        background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+        pointer-events: none;
+    `;
+
+    const title = document.createElement('div');
+    title.style.cssText = `
+        color: #fff; font-size: 16px; font-weight: bold;
+        text-shadow: 0 2px 4px rgba(0,0,0,0.8); pointer-events: auto;
+    `;
+    title.textContent = imagesList[startIndex].name;
+
     const closeBtn = document.createElement('div');
     closeBtn.innerHTML = '✕';
     closeBtn.style.cssText = `
-        position: absolute; top: 20px; right: 20px;
-        width: 50px; height: 50px; display: flex;
+        width: 44px; height: 44px; display: flex;
         align-items: center; justify-content: center;
         background: rgba(255,255,255,0.15); color: #fff;
-        border: 2px solid rgba(255,255,255,0.4);
-        border-radius: 50%; font-size: 24px; font-weight: bold;
-        cursor: pointer; user-select: none;
-        z-index: 10;
+        border-radius: 50%; font-size: 22px; font-weight: bold;
+        cursor: pointer; pointer-events: auto;
     `;
+    closeBtn.onclick = () => closeImageLightbox();
 
-    // حاوية الصورة (عشان الزوم)
-    const imgWrapper = document.createElement('div');
-    imgWrapper.className = 'img-wrapper';
+    header.appendChild(title);
+    header.appendChild(closeBtn);
 
-    const img = document.createElement('img');
-    img.src = imageSrc;
-    img.alt = fileName;
-    img.style.cssText = `
-        max-width: 100vw; max-height: 100vh;
-        object-fit: contain; border-radius: 4px;
-        user-select: none; -webkit-user-drag: none;
-        pointer-events: none; /* لمنع تداخل السحب مع المتصفح */
+    // حاوية المعرض (سحب يمين وشمال)
+    const gallery = document.createElement('div');
+    gallery.style.cssText = `
+        flex: 1; display: flex;
+        overflow-x: auto; overflow-y: hidden;
+        scroll-snap-type: x mandatory;
+        scroll-behavior: smooth;
+        scrollbar-width: none; /* إخفاء شريط التمرير الأفقي */
     `;
+    if (!document.getElementById('wood-gallery-style')) {
+        const style = document.createElement('style');
+        style.id = 'wood-gallery-style';
+        style.innerHTML = `#wood-gallery::-webkit-scrollbar { display: none; }`;
+        document.head.appendChild(style);
+    }
+    gallery.id = 'wood-gallery';
 
-    imgWrapper.appendChild(img);
+    imagesList.forEach((imgObj, index) => {
+        // كل صورة في شريحة مستقلة (بتاخد عرض الشاشة وتقدر تتسكرول لتحت)
+        const slide = document.createElement('div');
+        slide.style.cssText = `
+            flex: 0 0 100vw; height: 100vh;
+            scroll-snap-align: center;
+            display: flex; align-items: center; justify-content: center;
+            overflow-y: auto; overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+        `;
 
-    // تلميح للاستخدام
-    const title = document.createElement('div');
-    title.textContent = '🖼️ ' + fileName + ' (انقر مرتين للزوم)';
-    title.style.cssText = `
-        position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
-        color: #fff; font-size: 16px; font-weight: bold; font-family: Arial, sans-serif;
-        text-align: center; padding: 8px 22px; background: rgba(255,202,40,0.15);
-        border: 1px solid rgba(255,202,40,0.4); border-radius: 22px; max-width: 90vw;
-        word-break: break-word; z-index: 10; pointer-events: none;
-    `;
+        const img = document.createElement('img');
+        img.src = imgObj.url;
+        img.alt = imgObj.name;
+        // عرض الصورة 100% وطولها تلقائي عشان تسمح بالسكرول لتحت
+        img.style.cssText = `
+            width: 100%; height: auto; min-height: min-content;
+            max-width: 100vw; display: block; margin: auto;
+            user-select: none; -webkit-user-drag: none;
+            transition: width 0.2s ease;
+        `;
 
-    lightbox.appendChild(closeBtn);
-    lightbox.appendChild(imgWrapper);
-    lightbox.appendChild(title);
+        // ميزة الزوم بضغطتين (Double Tap)
+        let lastTap = 0;
+        let isZoomed = false;
+        slide.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 1) {
+                const now = Date.now();
+                if (now - lastTap < 300) {
+                    isZoomed = !isZoomed;
+                    img.style.width = isZoomed ? '200%' : '100%';
+                    img.style.maxWidth = isZoomed ? '200vw' : '100vw';
+                    lastTap = 0;
+                } else {
+                    lastTap = now;
+                }
+            }
+        }, { passive: true });
+
+        slide.appendChild(img);
+        gallery.appendChild(slide);
+    });
+
+    lightbox.appendChild(gallery);
+    lightbox.appendChild(header);
     document.body.appendChild(lightbox);
     currentImageLightbox = lightbox;
 
-    // ============================================
-    // 🔍 نظام الزوم والسحب (Zoom & Pan)
-    // ============================================
-    let scale = 1;
-    let lastScale = 1;
-    let startX = 0, startY = 0;
-    let translateX = 0, translateY = 0;
-    let initialPinchDistance = 0;
-    let lastTapTime = 0;
-    let isDragging = false;
-
-    const applyTransform = () => {
-        imgWrapper.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scale})`;
-    };
-
-    // 1. الزوم بعجلة الماوس (للكمبيوتر)
-    lightbox.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const delta = e.deltaY > 0 ? -0.2 : 0.2;
-        scale = Math.max(1, Math.min(5, scale + delta));
-        if (scale === 1) { translateX = 0; translateY = 0; }
-        imgWrapper.style.transition = 'transform 0.1s ease-out';
-        applyTransform();
-    }, { passive: false });
-
-    // 2. الزوم باللمس (للموبايل)
-    lightbox.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 2) {
-            // بدء الزوم بإصبعين
-            initialPinchDistance = Math.hypot(
-                e.touches[0].clientX - e.touches[1].clientX,
-                e.touches[0].clientY - e.touches[1].clientY
-            );
-            lastScale = scale;
-        } else if (e.touches.length === 1) {
-            // بدء السحب
-            if (scale > 1) {
-                isDragging = true;
-                startX = e.touches[0].clientX - translateX;
-                startY = e.touches[0].clientY - translateY;
-                imgWrapper.classList.add('dragging');
-            }
-
-            // اكتشاف النقر المزدوج (Double Tap)
-            const now = Date.now();
-            if (now - lastTapTime < 300) {
-                scale = scale > 1 ? 1 : 2.5; // تبديل بين الحجم العادي والزوم
-                if (scale === 1) { translateX = 0; translateY = 0; }
-                imgWrapper.style.transition = 'transform 0.2s ease-out';
-                applyTransform();
-                lastTapTime = 0;
-            } else {
-                lastTapTime = now;
-            }
-        }
-    }, { passive: true });
-
-    lightbox.addEventListener('touchmove', (e) => {
-        if (e.touches.length === 2) {
-            // حساب الزوم
-            e.preventDefault();
-            const distance = Math.hypot(
-                e.touches[0].clientX - e.touches[1].clientX,
-                e.touches[0].clientY - e.touches[1].clientY
-            );
-            scale = Math.max(1, Math.min(5, lastScale * (distance / initialPinchDistance)));
-            if (scale === 1) { translateX = 0; translateY = 0; }
-            imgWrapper.style.transition = 'none';
-            applyTransform();
-        } else if (e.touches.length === 1 && isDragging && scale > 1) {
-            // تحريك الصورة المكبرة
-            e.preventDefault();
-            translateX = e.touches[0].clientX - startX;
-            translateY = e.touches[0].clientY - startY;
-            applyTransform();
-        }
-    }, { passive: false });
-
-    lightbox.addEventListener('touchend', (e) => {
-        if (e.touches.length < 2) {
-            isDragging = false;
-            imgWrapper.classList.remove('dragging');
-            if (scale < 1) { scale = 1; translateX = 0; translateY = 0; }
-            applyTransform();
-        }
+    // الانتقال للصورة المطلوبة فوراً
+    requestAnimationFrame(() => {
+        gallery.scrollTo({ left: startIndex * window.innerWidth, behavior: 'instant' });
     });
 
-    // إغلاق المعرض
-    closeBtn.onclick = () => closeImageLightbox();
-    lightbox.onclick = (e) => { 
-        if (e.target === lightbox) closeImageLightbox(); 
-    };
+    // تحديث الاسم في الشريط العلوي عند السحب لصورة جديدة
+    let scrollTimeout;
+    gallery.addEventListener('scroll', () => {
+        clearTimeout(scrollTimeout);
+        scrollTimeout = setTimeout(() => {
+            const newIndex = Math.round(gallery.scrollLeft / window.innerWidth);
+            if (imagesList[newIndex]) {
+                title.textContent = imagesList[newIndex].name;
+            }
+        }, 100);
+    });
 }
-
-// ✅ مسح الكاش القديم من المتصفح (Service Worker)
 async function cleanStaleSWCache() {
     if (!('caches' in window) || globalFileTree.length === 0) return;
     try {
@@ -795,11 +744,19 @@ cleanStaleSWCache().catch(() => {});
                         }
                     });
 
-                    g.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        resetBrowserZoom();
-                        openImageLightbox(imageUrl, cleanName);
-                    });
+g.addEventListener('click', (e) => {
+    e.stopPropagation();
+    resetBrowserZoom();
+    // ✅ تجميع كل الصور اللي في المجلد عشان نعمل معرض
+    const imageList = filteredData
+        .filter(i => i.type === 'file' && isImageFile(i.path))
+        .map(i => ({
+            url: `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`,
+            name: i.name.replace(/\.[^/.]+$/, "")
+        }));
+    const currentIndex = imageList.findIndex(i => i.url === imageUrl);
+    openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
+});
 
                 } else {
                     const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
