@@ -2,7 +2,6 @@
 // scroll-system.js - نظام التمرير الرأسي
 // ============================================
 
-// listeners الـ document بتتشال مع كل استدعاء جديد (كانت بتتراكم مع كل إعادة رسم: بحث / فتح مجلد)
 let teardownPrevious = null;
 
 export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGroup, maxScroll, totalContentHeight) {
@@ -20,7 +19,8 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     const onDocument = (type, handler, options) =>
         document.addEventListener(type, handler, { ...options, signal: listeners.signal });
 
-    // --- شريط التمرير (مرئي) ---
+    const viewHeight = 2101; // الارتفاع الثابت لمنطقة العرض
+
     const scrollBarGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollBarGroup.setAttribute("class", "scroll-bar-group");
 
@@ -28,11 +28,11 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     scrollBarBg.setAttribute("x", "910");
     scrollBarBg.setAttribute("y", "250");
     scrollBarBg.setAttribute("width", "12");
-    scrollBarBg.setAttribute("height", "2101");
+    scrollBarBg.setAttribute("height", viewHeight.toString());
     scrollBarBg.setAttribute("rx", "6");
     scrollBarBg.style.fill = "rgba(255,255,255,0.1)";
 
-    const handleHeight = Math.max(80, (2101 / totalContentHeight) * 2101);
+    const handleHeight = Math.max(80, (viewHeight / totalContentHeight) * viewHeight);
 
     const scrollBarHandle = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     scrollBarHandle.setAttribute("x", "908");
@@ -44,36 +44,34 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     scrollBarHandle.style.cursor = "grab";
     scrollBarHandle.setAttribute("class", "scroll-handle");
 
-    // --- دالة تحديث الـ scroll ---
     function updateScroll(newOffset) {
         scrollOffset = Math.max(0, Math.min(maxScroll, newOffset));
         scrollContent.setAttribute("transform", `translate(0, ${-scrollOffset})`);
         separatorGroup.setAttribute("transform", `translate(0, ${-scrollOffset})`);
+        
+        // حساب مكان شريط التمرير الأصفر
         const scrollRatio = scrollOffset / maxScroll;
-        const handleY = 250 + scrollRatio * (2101 - handleHeight);
+        const handleY = 250 + scrollRatio * (viewHeight - handleHeight);
         scrollBarHandle.setAttribute("y", handleY);
     }
 
-    // --- Overlay شفاف يغطي منطقة الـ scroll كاملة ---
     const dragOverlay = document.createElementNS("http://www.w3.org/2000/svg", "rect");
     dragOverlay.setAttribute("x", "120");
     dragOverlay.setAttribute("y", "250");
     dragOverlay.setAttribute("width", "800");
-    dragOverlay.setAttribute("height", "2101");
+    dragOverlay.setAttribute("height", viewHeight.toString());
     dragOverlay.setAttribute("fill", "transparent");
     dragOverlay.style.cursor = "grab";
     dragOverlay.setAttribute("class", "drag-overlay");
 
-    // --- حالة السحب المشتركة ---
     let dragState = {
         active: false,
         startY: 0,
         startOffset: 0,
         moved: false,
-        threshold: 8  // بكسل — أقل من كده tap، أكتر من كده drag
+        threshold: 8
     };
 
-    // --- SVG → client Y conversion ---
     function getSvgScaleY() {
         const mainSvg = document.getElementById('main-svg');
         if (!mainSvg) return 1;
@@ -114,7 +112,7 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
 
         if (dragState.moved) {
             if (dragState.isHandleDrag) {
-                const ratio = deltaY / (2101 - handleHeight);
+                const ratio = deltaY / (viewHeight - handleHeight);
                 updateScroll(dragState.startOffset + ratio * maxScroll);
             } else {
                 const scaleY = getSvgScaleY();
@@ -149,7 +147,6 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     });
 
     // ==================== TOUCH ====================
-    // إصبعين = زوم بالأصابع مش سحب للقائمة: من غير ده أول touchmove كان بيتعمله preventDefault وبيمنع الزوم فوق القائمة
     const cancelDragIfMultiTouch = (e) => {
         if (e.touches.length < 2) return false;
         dragState.active = false;
@@ -188,7 +185,7 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
 
         if (dragState.moved) {
             if (dragState.isHandleDrag) {
-                const ratio = deltaY / (2101 - handleHeight);
+                const ratio = deltaY / (viewHeight - handleHeight);
                 updateScroll(dragState.startOffset + ratio * maxScroll);
             } else {
                 const scaleY = getSvgScaleY();
@@ -225,14 +222,11 @@ export function addScrollSystem(scrollContainerGroup, scrollContent, separatorGr
     // ==================== عجلة الماوس ====================
     scrollContainerGroup.addEventListener('wheel', (e) => {
         e.preventDefault();
-        // من غير stopPropagation كان #scroll-container (setupMouseWheelZoom في utils.js) بيزوّم الخريطة مع كل تمريرة للقائمة
         e.stopPropagation();
-        // Firefox بيبعت deltaMode=1 (سطور) بدل بكسلات
         const deltaPx = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
         updateScroll(scrollOffset + deltaPx);
     }, { passive: false });
 
-    // --- ترتيب الإضافة ---
     scrollBarGroup.appendChild(scrollBarBg);
     scrollBarGroup.appendChild(scrollBarHandle);
     scrollContainerGroup.appendChild(dragOverlay);
