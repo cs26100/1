@@ -104,11 +104,9 @@ export function setupEyeToggleSystem() {
 
     const collapseContainer = () => {
         const eyeRect = eyeToggle.getBoundingClientRect();
-        toggleContainer.style.display = 'none';
-        toggleContainer.style.visibility = 'hidden';
         
-        eyeToggleStandalone.style.display = 'flex';
-        eyeToggleStandalone.style.visibility = 'visible';
+        document.body.classList.remove('search-is-open'); // ✅ إخفاء الحاوية وإظهار العين المستقلة
+
         eyeToggleStandalone.style.left = eyeRect.left + 'px';
         eyeToggleStandalone.style.top = eyeRect.top + 'px';
         
@@ -119,10 +117,8 @@ export function setupEyeToggleSystem() {
     const expandContainer = () => {
         const standRect = eyeToggleStandalone.getBoundingClientRect();
         
-        eyeToggleStandalone.style.display = 'none';
-        toggleContainer.style.display = 'flex';
-        toggleContainer.style.visibility = 'visible';
-        
+        document.body.classList.add('search-is-open'); // ✅ إظهار الحاوية وإخفاء العين المستقلة
+
         positionContainerByEye(standRect.left, standRect.top);
         
         savePos(standRect.left + 'px', standRect.top + 'px');
@@ -136,18 +132,15 @@ export function setupEyeToggleSystem() {
     const savedLeft = localStorage.getItem('eyeToggleLeft');
     const searchVisible = localStorage.getItem('searchVisible') !== 'false';
     
-    // 1. إخفاء العناصر مؤقتاً باستخدام visibility (عشان المتصفح يقدر يقيس مساحتهم)
-    toggleContainer.style.display = 'flex';
+    // 1. إخفاء العناصر مؤقتاً باستخدام visibility
     toggleContainer.style.visibility = 'hidden';
-    eyeToggleStandalone.style.display = 'flex';
     eyeToggleStandalone.style.visibility = 'hidden';
     
-    // 2. نستنى فريم واحد (60 جزء من الثانية) لحد ما المتصفح يجهز الـ DOM
+    // 2. نستنى فريم واحد
     requestAnimationFrame(() => {
         if (searchVisible) {
-            // إظهار الحاوية وإخفاء العين المستقلة
+            document.body.classList.add('search-is-open');
             toggleContainer.style.visibility = 'visible';
-            eyeToggleStandalone.style.display = 'none';
             
             if (savedLeft && savedTop) {
                 positionContainerByEye(parseFloat(savedLeft), parseFloat(savedTop));
@@ -168,8 +161,7 @@ export function setupEyeToggleSystem() {
                 }, 1000);
             }
         } else {
-            // إظهار العين المستقلة وإخفاء الحاوية
-            toggleContainer.style.display = 'none';
+            document.body.classList.remove('search-is-open');
             eyeToggleStandalone.style.visibility = 'visible';
             
             if (savedLeft && savedTop) {

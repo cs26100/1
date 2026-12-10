@@ -11,11 +11,6 @@
   opacity: 1 !important;
   visibility: visible !important;
 }
-
-/* ========================================
-   COMPLETE STYLE.CSS - مع ميزة Hover المُصلحة
-   ======================================== */
-
 :root {
   color-scheme: dark !important;
 }
@@ -1647,4 +1642,17 @@ body.disable-hover .group-btn:hover .group-letter {
 /* تعتيم الحرف قليلاً عندما يكون مقفولاً */
 .group-btn.locked .group-letter {
   opacity: 0.4;
+}
+/* إخفاء وإظهار عناصر البحث بناءً على الحالة */
+body.search-is-open #eye-toggle-standalone {
+    display: none !important;
+}
+
+body:not(.search-is-open) #js-toggle-container {
+    display: none !important;
+}
+
+/* إظهار زر العين المستقل */
+#eye-toggle-standalone {
+    display: flex !important; 
 }

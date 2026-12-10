@@ -529,7 +529,7 @@ cleanStaleSWCache().catch(() => {});
     scrollContent.setAttribute("class", "scrollable-content");
     scrollContent.setAttribute("clip-path", `url(#${clipPathId})`);
 
-    const BOTTOM_PADDING = 100;
+    const BOTTOM_PADDING = 400;
 
     const separatorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
     separatorGroup.setAttribute("class", "subject-separator-group");
