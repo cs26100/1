@@ -3,7 +3,7 @@
 // ====================================
 const CACHE_FAMILY = 'semester-1';
 // ✅ رفع الإصدار من v7 → v8 (precache list اتغيّرت: +network.js, -scroll-system.js)
-const CACHE_NAME = CACHE_FAMILY + '-cache-v8';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v9';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
