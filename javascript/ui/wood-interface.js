@@ -377,7 +377,7 @@ export async function updateWoodInterface() {
                 const isHeic = item.path.toLowerCase().endsWith('.heic');
                 const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + "..." : cleanName;
 
-                const imgClipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
+                const imgClipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * -99999);
                 const imgClipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
                 imgClipPath.setAttribute("id", imgClipId);
                 const imgClipRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
