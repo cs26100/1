@@ -136,7 +136,12 @@ export function closeImageLightbox() {
 }
 
 function openImageLightbox(imagesList, startIndex) {
-    if (!imagesList || imagesList.length === 0 || !imagesList[startIndex]) return;
+    if (!imagesList || imagesList.length === 0) return;
+
+    // ✅ إصلاح: تأكد من صحة startIndex
+    if (typeof startIndex !== 'number' || startIndex < 0 || startIndex >= imagesList.length) {
+        startIndex = 0;
+    }
 
     if (currentImageLightbox) {
         currentImageLightbox.remove();
@@ -262,15 +267,22 @@ function openImageLightbox(imagesList, startIndex) {
     document.body.appendChild(lightbox);
     currentImageLightbox = lightbox;
 
-    requestAnimationFrame(() => {
-        gallery.scrollTo({ left: startIndex * window.innerWidth, behavior: 'instant' });
-    });
+    // ✅ إصلاح: نضبط scrollLeft فوراً بـ auto (بعد layout) بدل instant/auto
+    setTimeout(() => {
+        if (!gallery.isConnected) return;
+        const prevBehavior = gallery.style.scrollBehavior;
+        gallery.style.scrollBehavior = 'auto';
+        const slideWidth = gallery.clientWidth || window.innerWidth;
+        gallery.scrollLeft = startIndex * slideWidth;
+        gallery.style.scrollBehavior = prevBehavior;
+    }, 0);
 
     let scrollTimeout;
     gallery.addEventListener('scroll', () => {
         clearTimeout(scrollTimeout);
         scrollTimeout = setTimeout(() => {
-            const newIndex = Math.round(gallery.scrollLeft / window.innerWidth);
+            const slideWidth = gallery.clientWidth || window.innerWidth;
+            const newIndex = Math.round(gallery.scrollLeft / slideWidth);
             if (imagesList[newIndex]) {
                 title.textContent = imagesList[newIndex].name;
             }
@@ -323,19 +335,23 @@ export async function updateWoodInterface() {
     const groupBtnText = document.getElementById('group-btn-text');
     const mainSvg = document.getElementById('main-svg');
     const searchInput = document.getElementById('search-input');
+    const scrollContainer = document.getElementById('scroll-container');
 
     if (!dynamicGroup || !backBtnText || !mainSvg) return;
 
-    // ✅ FIX 2: مسح شامل لكل حاجة (بما فيها .wood-content-group اللي جواه صور الخشب)
+    // ✅ FIX 2: مسح شامل لكل حاجة
     dynamicGroup.querySelectorAll(
         '.wood-content-group, .wood-folder-group, .wood-file-group, ' +
         '.scroll-container-group, .subject-separator-group, .scroll-bar-group, ' +
         '.window-frame, .api-error-group, .no-results-group'
     ).forEach(el => el.remove());
 
-    // ✅ FIX 2 (احتياطي): أي صورة خشب متراكمة من نسخ قديمة تتشال برضه
     dynamicGroup.querySelectorAll('image[href*="wood.webp"], image[data-src*="wood.webp"]')
         .forEach(el => el.remove());
+
+    // ✅ FIX 1: عطّل الـ smooth scroll مؤقتاً عشان ضبط scrollLeft يبقى فوري
+    const prevScrollBehavior = scrollContainer ? scrollContainer.style.scrollBehavior : '';
+    if (scrollContainer) scrollContainer.style.scrollBehavior = 'auto';
 
     await fetchGlobalTree();
     cleanStaleSWCache().catch(() => {});
@@ -422,6 +438,7 @@ export async function updateWoodInterface() {
 
         dynamicGroup.appendChild(errorGroup);
         _hasRenderedWood = true;
+        if (scrollContainer) scrollContainer.style.scrollBehavior = prevScrollBehavior;
         return;
     }
 
@@ -762,6 +779,37 @@ export async function updateWoodInterface() {
                 g.appendChild(nameLabel);
                 g.appendChild(frameRect);
 
+                // ✅ FIX 2: استخدم _sourcePath (مقارنة string مباشرة) بدل الـ URL
+                const buildImageList = () => filteredData
+                    .filter(i => i.type === 'file' && isImageFile(i.path))
+                    .map(i => {
+                        const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
+                        const thumbUrl = getThumbUrl(i.path);
+                        const isHeicItem = i.path.toLowerCase().endsWith('.heic');
+                        return {
+                            url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
+                            rawUrl: rawUrl,
+                            name: i.name.replace(/\.[^/.]+$/, ""),
+                            _sourcePath: i.path
+                        };
+                    });
+
+                const openLightboxForThisImage = (e) => {
+                    if (e) {
+                        e.stopPropagation();
+                        if (e.cancelable) e.preventDefault();
+                    }
+                    resetBrowserZoom();
+                    const imageList = buildImageList();
+                    const currentIndex = imageList.findIndex(li => li._sourcePath === item.path);
+                    console.log('🖼️ Image tap:', {
+                        clickedPath: item.path,
+                        currentIndex,
+                        totalImages: imageList.length
+                    });
+                    openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
+                };
+
                 let lpTimer = null, lpTriggered = false, tStart = 0;
 
                 g.addEventListener('touchstart', (e) => {
@@ -779,44 +827,12 @@ export async function updateWoodInterface() {
                 g.addEventListener('touchend', (e) => {
                     clearTimeout(lpTimer);
                     if (!lpTriggered && Date.now() - tStart < 500) {
-                        e.stopPropagation();
-                        if (e.cancelable) e.preventDefault();
-                        resetBrowserZoom();
-
-                        const imageList = filteredData
-                            .filter(i => i.type === 'file' && isImageFile(i.path))
-                            .map(i => {
-                                const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
-                                const thumbUrl = getThumbUrl(i.path);
-                                const isHeicItem = i.path.toLowerCase().endsWith('.heic');
-                                return {
-                                    url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
-                                    rawUrl: rawUrl,
-                                    name: i.name.replace(/\.[^/.]+$/, "")
-                                };
-                            });
-                        const currentIndex = imageList.findIndex(i => i.rawUrl === imageUrl);
-                        openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
+                        openLightboxForThisImage(e);
                     }
                 });
 
                 g.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    resetBrowserZoom();
-                    const imageList = filteredData
-                        .filter(i => i.type === 'file' && isImageFile(i.path))
-                        .map(i => {
-                            const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
-                            const thumbUrl = getThumbUrl(i.path);
-                            const isHeicItem = i.path.toLowerCase().endsWith('.heic');
-                            return {
-                                url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
-                                rawUrl: rawUrl,
-                                name: i.name.replace(/\.[^/.]+$/, "")
-                            };
-                        });
-                    const currentIndex = imageList.findIndex(i => i.rawUrl === imageUrl);
-                    openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
+                    openLightboxForThisImage(e);
                 });
 
             } else {
@@ -1004,14 +1020,25 @@ export async function updateWoodInterface() {
         scrollContent.appendChild(noResultsGroup);
     }
 
-    // ✅ FIX 1: إزالة السطرين اللي كانوا بيخفوا name-input-group
-    // (كانوا بيخلوا زر تغيير الاسم يختفي مع كل إعادة رسم)
-
     dynamicGroup.appendChild(scrollContent);
 
     mainSvg.dataset.woodCenterOffset = (pageIndex * PAGE_WIDTH).toString();
 
     updateDynamicSizes();
+
+    // ✅ FIX 1: بعد ما الـ viewBox اتحدّث، اضبط scrollLeft على بداية page 0 (بدون smooth)
+    if (scrollContainer) {
+        const viewBox = mainSvg.viewBox.baseVal;
+        if (viewBox && viewBox.width > 0) {
+            const scale = scrollContainer.scrollWidth / viewBox.width;
+            const target = pageIndex * PAGE_WIDTH * scale;
+            const maxScroll = scrollContainer.scrollWidth - scrollContainer.clientWidth;
+            const clamped = Math.max(0, Math.min(target, maxScroll));
+            scrollContainer.scrollLeft = clamped;
+        }
+        // ✅ رجّع الـ smooth scroll بعد الضبط
+        scrollContainer.style.scrollBehavior = prevScrollBehavior;
+    }
 
     _hasRenderedWood = true;
 }

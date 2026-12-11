@@ -2,6 +2,7 @@
 // sw.js - Service Worker
 // ====================================
 const CACHE_FAMILY = 'semester-1';
+// ✅ v8 → v9 (wood-interface.js اتحدّث — عشان نضمن النسخة الجديدة تتحمّل فوراً)
 const CACHE_NAME = CACHE_FAMILY + '-cache-v9';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
@@ -29,14 +30,12 @@ const urlsToCache = [
    './javascript/core/state.js',
    './javascript/core/svg-generator.js',
    './javascript/core/update-checker.js',
-   // ✅ إضافة network.js (كان ناقص — بيستخدمه wood-interface.js)
    './javascript/core/network.js',
    './javascript/groups-data.js',
    './javascript/ui/pdf-viewer.js',
    './javascript/ui/wood-interface.js',
    './javascript/ui/search-and-eye.js',
    './javascript/ui/ui-controls.js',
-   // ✅ إزالة scroll-system.js (ملف ميت — مش مستورد في أي مكان)
    './javascript/features/leaderboard-core.js',
    './javascript/features/mini-game.js',
    './javascript/features/leaderboard-ui.js',
@@ -362,4 +361,4 @@ self.addEventListener('message', event => {
     }
 });
 
-console.log(`%c✅ Service Worker v3.3 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
+console.log(`%c✅ Service Worker v3.4 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
