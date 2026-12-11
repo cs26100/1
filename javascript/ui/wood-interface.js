@@ -605,9 +605,8 @@ export async function updateWoodInterface() {
         if (pagesChanged) {
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
-                    const maxScrollRight= Math.max(0, scrollContainer.scrollWidth - scrollContainer.clientWidth);
                     scrollContainer.style.scrollBehavior = prevScrollBehavior || '';
-                    smoothScrollTo(scrollContainer, maxScrollRight, 900);
+                    smoothScrollTo(scrollContainer, 0, 900);
                 });
             });
         } else {
