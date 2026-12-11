@@ -13,21 +13,14 @@ let loadingProgress = { totalSteps: 0, completedSteps: 0, currentPercentage: 0 }
 
 const TREE_TIMEOUT_MS = 8000;
 const TREE_CACHE_KEY = 'cs26_tree_cache';
-const TREE_ETAG_KEY = 'cs26_tree_etag';
-const TREE_BACKOFF_KEY = 'cs26_api_backoff_until';
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const TREE_REFRESH_DEBOUNCE_MS = 3000;
-const TREE_MAX_AGE_MS = 5 * 60 * 1000;   // 5 دقائق قبل ما نعتبر الكاش "قديم"
 
 let treePromise = null;
 let lastRefreshRequest = 0;
 let bootMode = 'normal';
 let loadSessionId = 0;
 let lastUserInteractionAt = Date.now();
-let apiBackoffUntil = (() => {
-    try { return parseInt(localStorage.getItem(TREE_BACKOFF_KEY) || '0', 10) || 0; }
-    catch (e) { return 0; }
-})();
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
@@ -35,19 +28,15 @@ if (typeof document !== 'undefined') {
 }
 
 // ---------- الكاش ----------
-function getCachedTreeWithAge() {
+function getCachedTree() {
     try {
         const raw = localStorage.getItem(TREE_CACHE_KEY);
-        if (!raw) return { data: null, ageMs: Infinity };
-        const { data, time } = JSON.parse(raw);
-        if (Array.isArray(data) && data.length > 0) {
-            return { data, ageMs: Date.now() - (time || 0) };
-        }
+        if (!raw) return null;
+        const { data } = JSON.parse(raw);
+        if (Array.isArray(data) && data.length > 0) return data;
     } catch (e) { }
-    return { data: null, ageMs: Infinity };
+    return null;
 }
-
-function getCachedTree() { return getCachedTreeWithAge().data; }
 
 function saveTreeToCache(tree) {
     try { localStorage.setItem(TREE_CACHE_KEY, JSON.stringify({ data: tree, time: Date.now() })); } catch (e) { }
@@ -79,15 +68,14 @@ export function fetchGlobalTree({ force = false } = {}) {
     if (globalFileTree.length > 0 && !force) return Promise.resolve({ ok: true, changed: false });
 
     if (!force) {
-        const { data: cached, ageMs } = getCachedTreeWithAge();
+        const cached = getCachedTree();
         if (cached) {
             if (globalFileTree.length === 0) {
                 setGlobalFileTree(cached);
                 console.log("⚡ شجرة الملفات من الكاش المحلي");
             }
-            // Background refresh فقط لو الكاش قديم + احترام throttle
             const now = Date.now();
-            if (ageMs > TREE_MAX_AGE_MS && now - lastRefreshRequest > TREE_REFRESH_DEBOUNCE_MS) {
+            if (now - lastRefreshRequest > TREE_REFRESH_DEBOUNCE_MS) {
                 lastRefreshRequest = now;
                 loadGlobalTree().catch(() => {});
             }
@@ -111,69 +99,24 @@ export function fetchGlobalTree({ force = false } = {}) {
     });
 }
 
-// ريفريش يدوي — بيتجاوز الـ backoff والكاش
 export function refreshGlobalTree() {
     treePromise = null;
     setGlobalFileTree([]);
-    apiBackoffUntil = 0;
-    try {
-        localStorage.removeItem(TREE_CACHE_KEY);
-        localStorage.removeItem(TREE_ETAG_KEY);
-        localStorage.removeItem(TREE_BACKOFF_KEY);
-    } catch (e) { }
+    try { localStorage.removeItem(TREE_CACHE_KEY); } catch (e) { }
     return loadGlobalTree();
 }
 
 async function loadGlobalTree() {
-    // offline — نستخدم الكاش
     if (typeof navigator !== 'undefined' && !navigator.onLine && globalFileTree.length > 0) {
         return { ok: true, changed: false, offline: true };
-    }
-
-    // rate limit backoff (silent)
-    if (Date.now() < apiBackoffUntil) {
-        return { ok: false, changed: false, backoff: true };
     }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TREE_TIMEOUT_MS);
 
     try {
-        const headers = {};
-        let cachedEtag = null;
-        try { cachedEtag = localStorage.getItem(TREE_ETAG_KEY); } catch (e) {}
-        if (cachedEtag) headers['If-None-Match'] = cachedEtag;
-
-        const response = await fetch(TREE_API_URL, {
-            signal: controller.signal,
-            cache: 'no-store',
-            headers
-        });
-
-        // مراقبة rate limit
-        try {
-            const remaining = parseInt(response.headers.get('X-RateLimit-Remaining') || '100', 10);
-            if (remaining < 5) {
-                const resetAt = parseInt(response.headers.get('X-RateLimit-Reset') || '0', 10) * 1000;
-                apiBackoffUntil = Math.min(resetAt || (Date.now() + 3600000), Date.now() + 3600000);
-                try { localStorage.setItem(TREE_BACKOFF_KEY, String(apiBackoffUntil)); } catch (e) {}
-                console.warn(`⚠️ GitHub rate limit قريب — backoff حتى ${new Date(apiBackoffUntil).toLocaleTimeString()}`);
-            }
-        } catch (e) {}
-
-        // 304 = لم يتغير
-        if (response.status === 304) {
-            console.log('✅ شجرة الملفات لم تتغير (304)');
-            return { ok: true, changed: false };
-        }
-
+        const response = await fetch(TREE_API_URL, { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) throw new Error(`API status ${response.status}`);
-
-        // حفظ ETag
-        try {
-            const etag = response.headers.get('ETag');
-            if (etag) localStorage.setItem(TREE_ETAG_KEY, etag);
-        } catch (e) {}
 
         const data = await response.json();
         if (data.tree && data.tree.length > 0) {
@@ -375,15 +318,6 @@ function scheduleBackgroundSync(groupLetter) {
         try {
             const result = await fetchGlobalTree({ force: true });
 
-            if (result && result.ok) {
-                // ✅ مسح الملفات القديمة من الجهاز (لو التطبيق APK)
-                import('../features/sync-local.js').then(({ isNativeApp, pruneUnusedFiles }) => {
-                    if (isNativeApp()) {
-                        pruneUnusedFiles().catch(() => {});
-                    }
-                });
-            }
-
             if (result && result.changed) {
                 const idleMs = Date.now() - lastUserInteractionAt;
                 if (idleMs > 3000) {
@@ -426,6 +360,7 @@ function scheduleBackgroundSync(groupLetter) {
         await run();
     }, 1000);
 }
+
 // ---------- تحميل الصور ----------
 function showMissingImageNotice(imageEl, triedPaths) {
     const parent = imageEl.parentNode;
@@ -540,7 +475,7 @@ export function updateDynamicSizes() {
     const allImages = mainSvg.querySelectorAll('image[width][height]');
     if (allImages.length === 0) return;
 
-    let maxX = 0, maxY = 0;
+    let maxX = 0, maxY = 0, minX = 0; // ✅ تمت إضافة minX
     allImages.forEach(img => {
         let tx = 0, ty = 0;
         let el = img.parentElement;
@@ -557,9 +492,12 @@ export function updateDynamicSizes() {
         const x = parseFloat(img.getAttribute('x')) || 0;
         const y = parseFloat(img.getAttribute('y')) || 0;
         const right = tx + x + w;
+        const left = tx + x; // ✅ حساب الطرف الأيسر
         const bottom = ty + y + h;
         if (right > maxX) maxX = right;
+        if (left < minX) minX = left; // ✅ تحديث minX لو فيه إحداثيات سالبة
         if (bottom > maxY) maxY = bottom;
     });
-    mainSvg.setAttribute('viewBox', `0 0 ${maxX} ${maxY}`);
+    // ✅ تعديل الـ viewBox عشان يبدأ من minX
+    mainSvg.setAttribute('viewBox', `${minX} 0 ${maxX - minX} ${maxY}`);
 }

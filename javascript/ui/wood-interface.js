@@ -530,14 +530,14 @@ export async function updateWoodInterface() {
     let itemsOnPage = 0;
     let pageIndex = 0;
     
-    // الصفحة الأولى تشيل 9 عناصر
     let maxItemsForPage = 9;
     const PAGE_WIDTH = 1024;
 
     const addWoodBg = (index) => {
         const bg = document.createElementNS("http://www.w3.org/2000/svg", "image");
         bg.setAttribute("href", "image/wood.webp");
-        bg.setAttribute("x", (index * PAGE_WIDTH).toString());
+        // ✅ الصفحات الجديدة تروح للناحية السالبة (شمال الأصلية)
+        bg.setAttribute("x", (-index * PAGE_WIDTH).toString());
         bg.setAttribute("y", "0");
         bg.setAttribute("width", PAGE_WIDTH.toString());
         bg.setAttribute("height", "2454");
@@ -571,7 +571,7 @@ export async function updateWoodInterface() {
             }
 
             yPosition += 20;
-            const pageX = pageIndex * PAGE_WIDTH;
+            const pageX = -pageIndex * PAGE_WIDTH;
             const separatorLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
             separatorLine.setAttribute("x1", (120 + pageX).toString());
             separatorLine.setAttribute("y1", yPosition.toString());
@@ -617,7 +617,8 @@ export async function updateWoodInterface() {
                 addWoodBg(pageIndex);
             }
 
-            const x = baseX + (pageIndex * PAGE_WIDTH);
+            // ✅ الإحداثي السالب
+            const x = baseX - (pageIndex * PAGE_WIDTH);
             const y = yPosition;
 
             const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -959,7 +960,7 @@ export async function updateWoodInterface() {
     if (noResultsShown) {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         noResultsGroup.setAttribute("class", "no-results-group");
-        const pageX = pageIndex * PAGE_WIDTH;
+        const pageX = -pageIndex * PAGE_WIDTH;
 
         const icon = document.createElementNS("http://www.w3.org/2000/svg", "text");
         icon.setAttribute("x", 510 + pageX);
@@ -1002,8 +1003,11 @@ export async function updateWoodInterface() {
 
     dynamicGroup.appendChild(scrollContent);
     
-    const totalWidth = (pageIndex + 1) * PAGE_WIDTH;
-    mainSvg.setAttribute('viewBox', `0 0 ${totalWidth} 2454`);
+    // ✅ هنا السر: نحدد للـ svg مكان مركز الخشب الأصلي (0) عشان زرار goToWood يعرف يروحله
+    mainSvg.dataset.woodCenterOffset = (pageIndex * PAGE_WIDTH).toString();
+    
+    // ✅ نستخدم الدالة اللي هتعدل الـ viewBox عشان تشيل السالب
+    updateDynamicSizes();
 
     _hasRenderedWood = true;
 }

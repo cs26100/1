@@ -1,6 +1,6 @@
-// ====================================
+// ============================================
 // navigation.js - زر الرجوع وإدارة الشاشات المفتوحة
-// ====================================
+// ============================================
 
 import { NAV_STATE } from './config.js';
 import { currentFolder } from './state.js';
@@ -25,12 +25,11 @@ export function popNavigationState() {
 }
 
 export function getCurrentNavigationState() {
-    return navigationHistory.length > 0
-        ? navigationHistory[navigationHistory.length - 1]
-        : null;
+    return navigationHistory.length > 0 ?
+        navigationHistory[navigationHistory.length - 1] :
+        null;
 }
 
-// يفضّي المكدّس ويبدأ من حالة واحدة (عند تحميل مجموعة جديدة)
 export function resetNavigationTo(state, data = {}) {
     navigationHistory.length = 0;
     pushNavigationState(state, data);
@@ -42,8 +41,7 @@ const topState = () => {
 };
 const byId = (id) => document.getElementById(id);
 
-// ---------- الطبقات (من الأعلى للأدنى) ----------
-// layer: { id, priority, popup?, isOpen(): boolean, close(): void }
+// ---------- الطبقات ----------
 const layers = [];
 
 export function registerBackLayer(layer) {
@@ -74,8 +72,6 @@ function hideGroupScreen() {
     }
 }
 
-// حالات فاضلة في المكدّس من غير ما شاشتها تكون ظاهرة فعلًا (لمسة سريعة، تمرير يدوي...): بنشيلها
-// عشان ضغطة الرجوع ما تضيعش على حاجة مش ظاهرة
 function dropStaleStates() {
     for (let i = 0; i < 20; i++) {
         const top = topState();
@@ -88,7 +84,6 @@ function dropStaleStates() {
     }
 }
 
-// شاشة اختيار المجموعة اتفتحت من زر "Change Group" فوق صفحة الخشب ← نقفلها ونرجع للخشب
 registerBackLayer({
     id: 'group-overlay',
     priority: 60,
@@ -99,7 +94,6 @@ registerBackLayer({
     }
 });
 
-// الخريطة (بعد زر "إلى الخريطة") ← نرجع لصفحة الخشب
 registerBackLayer({
     id: 'map',
     priority: 50,
@@ -110,7 +104,6 @@ registerBackLayer({
     }
 });
 
-// صفحة الخشب عند الجذر ← شاشة اختيار المجموعة (والضغطة اللي بعدها تخرّج)
 registerBackLayer({
     id: 'wood-root',
     priority: 20,
@@ -124,7 +117,6 @@ registerBackLayer({
     }
 });
 
-// بتقفل أعلى طبقة مفتوحة. popupsOnly: النوافذ بس (للـ Esc). بترجّع true لو قفلت حاجة
 export function closeTopLayer({ popupsOnly = false } = {}) {
     dropStaleStates();
     for (const layer of layers) {
@@ -147,11 +139,11 @@ export function closeTopLayer({ popupsOnly = false } = {}) {
     return false;
 }
 
-// ---------- المتصفح: مدخل احتياطي (guard) في الـ history ----------
+// ---------- المتصفح ----------
 const BASE_STATE = { cs26: 'base' };
 const GUARD_STATE = { cs26: 'guard' };
-let guardOn = false;        // المدخل الاحتياطي موجود فوق مدخل الصفحة
-let guardPending = false;   // مستنيين أول لمسة عشان نحطه
+let guardOn = false;
+let guardPending = false;
 
 function pushGuard() {
     try {
@@ -162,8 +154,6 @@ function pushGuard() {
     }
 }
 
-// كروم بيتخطّى مدخلات الـ history اللي الصفحة بتضيفها من غير لمسة من المستخدم (Back بيعدّي عليها)،
-// فبنحط الـ guard أول ما تيجي لمسة/ضغطة/زر
 function armGuardOnFirstGesture() {
     if (guardOn || guardPending) return;
     guardPending = true;
@@ -177,23 +167,20 @@ function armGuardOnFirstGesture() {
 }
 
 function onPopState(e) {
-    // الرجوع من الـ guard بيوصّلنا لمدخل الصفحة نفسه
     if (!e.state || e.state.cs26 !== 'base') return;
     guardOn = false;
-
+    
     if (closeTopLayer()) {
-        pushGuard();            // نرجّع الـ guard عشان الضغطة الجاية تتمسك برضه
+        pushGuard();
         return;
     }
-
-    // مفيش حاجة تتقفل: رجوع عادي (يخرج للصفحة اللي قبل الموقع لو فيه)
+    
     console.log('📱 لا توجد شاشة مفتوحة - رجوع عادي');
     history.back();
-    // لو مفيش صفحة قبله الصفحة بتفضل مكانها: نجهّز الـ guard تاني عند أول لمسة
     setTimeout(() => armGuardOnFirstGesture(), 400);
 }
 
-// ---------- التطبيق: زر الرجوع في أندرويد ----------
+// ---------- التطبيق ----------
 function hookNativeBackButton() {
     if (!isNativeApp()) return;
     const App = getPlugin('App');
@@ -207,7 +194,6 @@ function hookNativeBackButton() {
                 console.error('❌ خطأ في زر الرجوع:', err);
             }
             if (handled) return;
-            // مفيش حاجة تتقفل: نخرج من التطبيق (من غير الـ listener ده كان الخروج هو الافتراضي)
             if (typeof App.exitApp === 'function') App.exitApp();
             else history.back();
         });
@@ -225,23 +211,22 @@ export function setupBackButton() {
     if (setupDone) return;
     setupDone = true;
     console.log('🔧 إعداد نظام التنقل الخلفي');
-
+    
     try {
         const st = history.state;
-        if (st && st.cs26 === 'guard') guardOn = true;                 // الصفحة اتعمللها reload وإحنا فوق الـ guard
+        if (st && st.cs26 === 'guard') guardOn = true;
         else if (!st || st.cs26 !== 'base') history.replaceState(BASE_STATE, '');
     } catch (err) { /* history مقفول */ }
-
+    
     window.addEventListener('popstate', onPopState);
-
-    // Esc بيقفل أي نافذة مفتوحة (للكمبيوتر)
+    
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') closeTopLayer({ popupsOnly: true });
     });
-
+    
     hookNativeBackButton();
     armGuardOnFirstGesture();
-
+    
     console.log('✅ نظام التنقل الخلفي جاهز');
 }
 
@@ -249,7 +234,21 @@ export function setupBackButton() {
 export function goToWood() {
     const scrollContainer = byId('scroll-container');
     if (scrollContainer) {
-        scrollContainer.scrollTo({ left: 0, behavior: 'smooth' });
+        const mainSvg = byId('main-svg');
+        if (mainSvg) {
+            // ✅ قراءة الإزاحة المحفوظة للرجوع للمركز
+            const offset = parseFloat(mainSvg.dataset.woodCenterOffset || '0');
+            const viewBox = mainSvg.viewBox.baseVal;
+            if (viewBox && viewBox.width > 0) {
+                const scale = scrollContainer.scrollWidth / viewBox.width;
+                const targetScroll = offset * scale;
+                scrollContainer.scrollTo({ left: targetScroll, behavior: 'smooth' });
+            } else {
+                scrollContainer.scrollTo({ left: 0, behavior: 'smooth' });
+            }
+        } else {
+            scrollContainer.scrollTo({ left: 0, behavior: 'smooth' });
+        }
     }
     if (topState() !== NAV_STATE.WOOD_VIEW) {
         pushNavigationState(NAV_STATE.WOOD_VIEW, { folder: currentFolder });
