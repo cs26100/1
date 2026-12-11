@@ -2,8 +2,7 @@
 // sw.js - Service Worker
 // ====================================
 const CACHE_FAMILY = 'semester-1';
-// ✅ v8 → v9 (wood-interface.js اتحدّث — عشان نضمن النسخة الجديدة تتحمّل فوراً)
-const CACHE_NAME = CACHE_FAMILY + '-cache-v10';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v11';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
