@@ -4,7 +4,7 @@
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
-import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
+import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackLayer, smoothScrollTo } from '../core/navigation.js';
 import { smartOpen } from './pdf-viewer.js';
 import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '../core/state.js';
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
@@ -124,7 +124,7 @@ function normalizeRepoPath(p) {
 }
 
 // ============================================
-// 🖼️ معرض الصور (Lightbox)
+// 🖼️ معرض الصور (Lightbox) — إصلاح جذري
 // ============================================
 let currentImageLightbox = null;
 
@@ -137,8 +137,6 @@ export function closeImageLightbox() {
 
 function openImageLightbox(imagesList, startIndex) {
     if (!imagesList || imagesList.length === 0) return;
-
-    // ✅ إصلاح: تأكد من صحة startIndex
     if (typeof startIndex !== 'number' || startIndex < 0 || startIndex >= imagesList.length) {
         startIndex = 0;
     }
@@ -186,13 +184,14 @@ function openImageLightbox(imagesList, startIndex) {
     header.appendChild(title);
     header.appendChild(closeBtn);
 
+    // ✅ شيلنا scroll-snap تماماً (كان بيعمل snap غلط)
     const gallery = document.createElement('div');
     gallery.style.cssText = `
         flex: 1; display: flex;
         overflow-x: auto; overflow-y: hidden;
-        scroll-snap-type: x mandatory;
-        scroll-behavior: smooth;
+        scroll-behavior: auto;
         scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
     `;
     if (!document.getElementById('wood-gallery-style')) {
         const style = document.createElement('style');
@@ -202,11 +201,10 @@ function openImageLightbox(imagesList, startIndex) {
     }
     gallery.id = 'wood-gallery';
 
-    imagesList.forEach((imgObj, index) => {
+    imagesList.forEach((imgObj) => {
         const slide = document.createElement('div');
         slide.style.cssText = `
             flex: 0 0 100vw; height: 100%;
-            scroll-snap-align: center;
             overflow-y: auto; overflow-x: hidden;
             -webkit-overflow-scrolling: touch;
             position: relative;
@@ -267,15 +265,23 @@ function openImageLightbox(imagesList, startIndex) {
     document.body.appendChild(lightbox);
     currentImageLightbox = lightbox;
 
-    // ✅ إصلاح: نضبط scrollLeft فوراً بـ auto (بعد layout) بدل instant/auto
-    setTimeout(() => {
+    // ✅ الحل: retry لحد ما الـ layout يكتمل (scrollWidth يكفي للصورة المطلوبة)
+    const applyInitialScroll = (attempt = 0) => {
         if (!gallery.isConnected) return;
-        const prevBehavior = gallery.style.scrollBehavior;
-        gallery.style.scrollBehavior = 'auto';
-        const slideWidth = gallery.clientWidth || window.innerWidth;
-        gallery.scrollLeft = startIndex * slideWidth;
-        gallery.style.scrollBehavior = prevBehavior;
-    }, 0);
+        const slideWidth = gallery.clientWidth || window.innerWidth || 1;
+        const neededWidth = (startIndex + 1) * slideWidth;
+        if (slideWidth > 0 && gallery.scrollWidth >= neededWidth) {
+            gallery.scrollLeft = startIndex * slideWidth;
+            return;
+        }
+        if (attempt < 15) {
+            requestAnimationFrame(() => applyInitialScroll(attempt + 1));
+        } else {
+            // محاولة أخيرة
+            if (slideWidth > 0) gallery.scrollLeft = startIndex * slideWidth;
+        }
+    };
+    requestAnimationFrame(() => applyInitialScroll(0));
 
     let scrollTimeout;
     gallery.addEventListener('scroll', () => {
@@ -339,7 +345,7 @@ export async function updateWoodInterface() {
 
     if (!dynamicGroup || !backBtnText || !mainSvg) return;
 
-    // ✅ FIX 2: مسح شامل لكل حاجة
+    // ✅ مسح شامل
     dynamicGroup.querySelectorAll(
         '.wood-content-group, .wood-folder-group, .wood-file-group, ' +
         '.scroll-container-group, .subject-separator-group, .scroll-bar-group, ' +
@@ -349,7 +355,7 @@ export async function updateWoodInterface() {
     dynamicGroup.querySelectorAll('image[href*="wood.webp"], image[data-src*="wood.webp"]')
         .forEach(el => el.remove());
 
-    // ✅ FIX 1: عطّل الـ smooth scroll مؤقتاً عشان ضبط scrollLeft يبقى فوري
+    // ✅ عطّل smooth مؤقتاً عشان ضبط scrollLeft (لو محتاجين) يبقى فوري
     const prevScrollBehavior = scrollContainer ? scrollContainer.style.scrollBehavior : '';
     if (scrollContainer) scrollContainer.style.scrollBehavior = 'auto';
 
@@ -541,6 +547,22 @@ export async function updateWoodInterface() {
         if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
         return a.name.localeCompare(b.name);
     });
+
+    // ✅ نبني قائمة كل الصور مرة واحدة + Map للـ index (بدل findIndex في كل ضغطة)
+    const allImageItems = filteredData.filter(i => i.type === 'file' && isImageFile(i.path));
+    const allImagesList = allImageItems.map(i => {
+        const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
+        const thumbUrl = getThumbUrl(i.path);
+        const isHeicItem = i.path.toLowerCase().endsWith('.heic');
+        return {
+            url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
+            rawUrl: rawUrl,
+            name: i.name.replace(/\.[^/.]+$/, ""),
+            _sourcePath: i.path
+        };
+    });
+    const imageIndexByPath = new Map();
+    allImageItems.forEach((it, idx) => imageIndexByPath.set(it.path, idx));
 
     const scrollContent = document.createElementNS("http://www.w3.org/2000/svg", "g");
     scrollContent.setAttribute("class", "wood-content-group");
@@ -779,20 +801,11 @@ export async function updateWoodInterface() {
                 g.appendChild(nameLabel);
                 g.appendChild(frameRect);
 
-                // ✅ FIX 2: استخدم _sourcePath (مقارنة string مباشرة) بدل الـ URL
-                const buildImageList = () => filteredData
-                    .filter(i => i.type === 'file' && isImageFile(i.path))
-                    .map(i => {
-                        const rawUrl = `${RAW_CONTENT_BASE}${i.path.split('/').map(encodeURIComponent).join('/')}`;
-                        const thumbUrl = getThumbUrl(i.path);
-                        const isHeicItem = i.path.toLowerCase().endsWith('.heic');
-                        return {
-                            url: (isHeicItem && thumbUrl) ? thumbUrl : rawUrl,
-                            rawUrl: rawUrl,
-                            name: i.name.replace(/\.[^/.]+$/, ""),
-                            _sourcePath: i.path
-                        };
-                    });
+                // ✅ نستخدم Map محسوبة مسبقاً — مستحيل تفشل
+                const myImageIndex = imageIndexByPath.get(item.path);
+                if (myImageIndex === undefined) {
+                    console.warn('⚠️ صورة مش موجودة في imageIndexByPath:', item.path);
+                }
 
                 const openLightboxForThisImage = (e) => {
                     if (e) {
@@ -800,14 +813,13 @@ export async function updateWoodInterface() {
                         if (e.cancelable) e.preventDefault();
                     }
                     resetBrowserZoom();
-                    const imageList = buildImageList();
-                    const currentIndex = imageList.findIndex(li => li._sourcePath === item.path);
+                    const currentIndex = myImageIndex !== undefined ? myImageIndex : 0;
                     console.log('🖼️ Image tap:', {
                         clickedPath: item.path,
                         currentIndex,
-                        totalImages: imageList.length
+                        totalImages: allImagesList.length
                     });
-                    openImageLightbox(imageList, currentIndex >= 0 ? currentIndex : 0);
+                    openImageLightbox(allImagesList, currentIndex);
                 };
 
                 let lpTimer = null, lpTriggered = false, tStart = 0;
@@ -1026,17 +1038,25 @@ export async function updateWoodInterface() {
 
     updateDynamicSizes();
 
-    // ✅ FIX 1: بعد ما الـ viewBox اتحدّث، اضبط scrollLeft على بداية page 0 (بدون smooth)
+    // ✅ SMART SCROLL: smooth بس لو دخلنا صفحة جديدة، ما نعملش حاجة عند الرجوع
     if (scrollContainer) {
+        const prevPage = parseInt(scrollContainer.dataset.cs26Page || '0', 10);
         const viewBox = mainSvg.viewBox.baseVal;
         if (viewBox && viewBox.width > 0) {
             const scale = scrollContainer.scrollWidth / viewBox.width;
             const target = pageIndex * PAGE_WIDTH * scale;
             const maxScroll = scrollContainer.scrollWidth - scrollContainer.clientWidth;
             const clamped = Math.max(0, Math.min(target, maxScroll));
-            scrollContainer.scrollLeft = clamped;
+
+            if (pageIndex > prevPage) {
+                // ✅ دخول صفحة جديدة → smooth (التمرير الذكي)
+                scrollContainer.style.scrollBehavior = prevScrollBehavior;
+                smoothScrollTo(scrollContainer, clamped, 900);
+            }
+            // غير كده (رجوع أو نفس الصفحة): ما نضبطش scrollLeft خالص
+            // → الـ browser بيعمل clamp تلقائي لو المحتوى صغر، بدون قفزات
         }
-        // ✅ رجّع الـ smooth scroll بعد الضبط
+        scrollContainer.dataset.cs26Page = String(pageIndex);
         scrollContainer.style.scrollBehavior = prevScrollBehavior;
     }
 

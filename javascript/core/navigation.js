@@ -230,14 +230,13 @@ export function setupBackButton() {
     console.log('✅ نظام التنقل الخلفي جاهز');
 }
 
-// ---------- ✅ التمرير الناعم المخصص (مدة أطول + easing) ----------
-function smoothScrollTo(container, targetLeft, duration = 900) {
+// ---------- ✅ التمرير الناعم المخصص (exported للاستخدام من wood-interface) ----------
+export function smoothScrollTo(container, targetLeft, duration = 900) {
     if (!container) return;
     const startLeft = container.scrollLeft;
     const distance = targetLeft - startLeft;
     if (Math.abs(distance) < 1) return;
     
-    // نعطّل smooth behavior لو مفعّل عشان ما يتعارضش مع الـ animation اليدوي
     const prevBehavior = container.style.scrollBehavior;
     container.style.scrollBehavior = 'auto';
     

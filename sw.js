@@ -2,7 +2,7 @@
 // sw.js - Service Worker
 // ====================================
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v11';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v13';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -360,4 +360,4 @@ self.addEventListener('message', event => {
     }
 });
 
-console.log(`%c✅ Service Worker v3.4 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
+console.log(`%c✅ Service Worker v3.5 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
