@@ -332,6 +332,7 @@ export async function openOnDevice(item) {
 export function smartOpen(item) {
     if (!item || !item.path) return;
     if (isNativeApp()) { openOnDevice(item); return; }
+    if (isBrowserImage(item.path)) { openWithBrowser(item); return; }
     showOpenOptions(item);
 }
 
@@ -344,8 +345,14 @@ export function initPDFViewer() {
         e.stopPropagation();
         if (currentPreviewItem) {
             const item = currentPreviewItem;
-            closePDFPreview();
-            setTimeout(() => showOpenOptions(item), 50);
+closePDFPreview();
+if (isNativeApp()) {
+    openOnDevice(item);
+} else if (isBrowserImage(item.path)) {
+    openWithBrowser(item);
+} else {
+    setTimeout(() => showOpenOptions(item), 50);
+}
         }
     });
     if (previewPopup) previewPopup.addEventListener('click', (e) => { if (e.target === previewPopup) closePDFPreview(); });
