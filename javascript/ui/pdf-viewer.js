@@ -108,15 +108,19 @@ export async function showPDFPreview(item) {
     let pdf = null;
 
     try {
-        const thumbUrl = getThumbUrl(item.path);
-        const thumbImg = thumbUrl ? await loadImage(thumbUrl) : null;
-        let imgData = thumbImg ? thumbImg.src : null;
+let imgData = null;
 
-        // ✅ لو مفيش thumbnail + هي صورة → حمّل الـ raw image
-        if (!imgData && isBrowserImage(item.path)) {
-            const rawImg = await loadImage(url);
-            if (rawImg) imgData = url;
-        }
+// حمّل الصورة الأصلية حتى تظهر كاملةً بجودتها الطبيعية.
+if (isBrowserImage(item.path)) {
+    const rawImg = await loadImage(url);
+    if (rawImg) imgData = url;
+}
+
+if (!imgData) {
+    const thumbUrl = getThumbUrl(item.path);
+    const thumbImg = thumbUrl ? await loadImage(thumbUrl) : null;
+    if (thumbImg) imgData = thumbImg.src;
+}
 
         if (!imgData) {
             if (!isPdfPath(item.path)) {
@@ -141,7 +145,10 @@ export async function showPDFPreview(item) {
         const previewImg = document.createElement('img');
         previewImg.crossOrigin = 'anonymous';
         previewImg.src = imgData;
-        previewImg.style.cssText = 'width:100%;height:auto;display:block;object-fit:contain;max-height:80vh;box-shadow:0 4px 8px rgba(0,0,0,0.2);border-radius:4px;background:#fff;';
+previewImg.style.cssText =
+    'width:100%;height:100%;display:block;object-fit:contain;' +
+    'object-position:center;box-shadow:0 4px 8px rgba(0,0,0,0.2);' +
+    'border-radius:4px;background:#000;';
         previewImg.alt = `معاينة ${fileName}`;
         canvas.parentNode.appendChild(previewImg);
 
