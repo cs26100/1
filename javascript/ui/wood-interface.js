@@ -137,7 +137,7 @@ export function closeImageLightbox() {
 
 function openImageLightbox(imagesList, startIndex) {
     if (!imagesList || imagesList.length === 0 || !imagesList[startIndex]) return;
-    
+
     if (currentImageLightbox) {
         currentImageLightbox.remove();
         currentImageLightbox = null;
@@ -216,7 +216,6 @@ function openImageLightbox(imagesList, startIndex) {
         `;
 
         const img = document.createElement('img');
-        img.src = imgObj.url;
         img.alt = imgObj.name;
         img.style.cssText = `
             width: 100%; height: auto;
@@ -224,7 +223,6 @@ function openImageLightbox(imagesList, startIndex) {
             user-select: none; -webkit-user-drag: none;
             transition: width 0.2s ease;
         `;
-
         img.onerror = () => {
             img.style.display = 'none';
             const errDiv = document.createElement('div');
@@ -235,6 +233,7 @@ function openImageLightbox(imagesList, startIndex) {
             };
             slide.appendChild(errDiv);
         };
+        img.src = imgObj.url;
 
         let lastTap = 0;
         let isZoomed = false;
@@ -285,10 +284,10 @@ async function cleanStaleSWCache() {
         const allCaches = await caches.keys();
         const contentCacheName = allCaches.find(n => n === CONTENT_CACHE_NAME || n.endsWith('-content'));
         if (!contentCacheName) return;
-        
+
         const cache = await caches.open(contentCacheName);
         const requests = await cache.keys();
-        
+
         for (const req of requests) {
             try {
                 const url = new URL(req.url);
@@ -298,7 +297,7 @@ async function cleanStaleSWCache() {
                         const filePath = parts.slice(3).map(decodeURIComponent).join('/');
                         const vParam = url.searchParams.get('v');
                         const entry = globalFileTree.find(e => e.type === 'blob' && e.path === filePath);
-                        
+
                         if (entry) {
                             if (vParam && entry.sha && !entry.sha.startsWith(vParam) && !filePath.startsWith('thumbs/')) {
                                 await cache.delete(req);
@@ -327,7 +326,15 @@ export async function updateWoodInterface() {
 
     if (!dynamicGroup || !backBtnText || !mainSvg) return;
 
-    dynamicGroup.querySelectorAll('.wood-folder-group, .wood-file-group, .scroll-container-group, .subject-separator-group, .scroll-bar-group, .window-frame, .api-error-group')
+    // ✅ FIX 2: مسح شامل لكل حاجة (بما فيها .wood-content-group اللي جواه صور الخشب)
+    dynamicGroup.querySelectorAll(
+        '.wood-content-group, .wood-folder-group, .wood-file-group, ' +
+        '.scroll-container-group, .subject-separator-group, .scroll-bar-group, ' +
+        '.window-frame, .api-error-group, .no-results-group'
+    ).forEach(el => el.remove());
+
+    // ✅ FIX 2 (احتياطي): أي صورة خشب متراكمة من نسخ قديمة تتشال برضه
+    dynamicGroup.querySelectorAll('image[href*="wood.webp"], image[data-src*="wood.webp"]')
         .forEach(el => el.remove());
 
     await fetchGlobalTree();
@@ -529,14 +536,13 @@ export async function updateWoodInterface() {
     let itemsAdded = 0;
     let itemsOnPage = 0;
     let pageIndex = 0;
-    
+
     let maxItemsForPage = 9;
     const PAGE_WIDTH = 1024;
 
     const addWoodBg = (index) => {
         const bg = document.createElementNS("http://www.w3.org/2000/svg", "image");
         bg.setAttribute("href", "image/wood.webp");
-        // ✅ الصفحات الجديدة تروح للناحية السالبة (شمال الأصلية)
         bg.setAttribute("x", (-index * PAGE_WIDTH).toString());
         bg.setAttribute("y", "0");
         bg.setAttribute("width", PAGE_WIDTH.toString());
@@ -617,7 +623,6 @@ export async function updateWoodInterface() {
                 addWoodBg(pageIndex);
             }
 
-            // ✅ الإحداثي السالب
             const x = baseX - (pageIndex * PAGE_WIDTH);
             const y = yPosition;
 
@@ -696,7 +701,6 @@ export async function updateWoodInterface() {
                 imgElement.setAttribute("width", width);
                 imgElement.setAttribute("height", height);
                 imgElement.setAttribute("preserveAspectRatio", "xMidYMid meet");
-                imgElement.setAttribute("href", cardUrl);
                 imgElement.setAttribute("clip-path", `url(#${imgClipId})`);
                 imgElement.style.pointerEvents = "none";
 
@@ -716,6 +720,8 @@ export async function updateWoodInterface() {
                     loadingText.setAttribute("fill", "#ff4444");
                     imgElement.remove();
                 });
+
+                imgElement.setAttribute("href", cardUrl);
 
                 const frameRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
                 frameRect.setAttribute("x", x);
@@ -776,7 +782,7 @@ export async function updateWoodInterface() {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         resetBrowserZoom();
-                        
+
                         const imageList = filteredData
                             .filter(i => i.type === 'file' && isImageFile(i.path))
                             .map(i => {
@@ -941,7 +947,7 @@ export async function updateWoodInterface() {
             itemsOnPage++;
 
             if (isFullWidth) {
-                yPosition += height + (pageIndex === 0 ? 20 : 10); 
+                yPosition += height + (pageIndex === 0 ? 20 : 10);
                 fileRowCounter = 0;
             } else {
                 fileRowCounter++;
@@ -998,15 +1004,13 @@ export async function updateWoodInterface() {
         scrollContent.appendChild(noResultsGroup);
     }
 
-    const nameInputGroup = dynamicGroup.querySelector('.name-input-group');
-    if (nameInputGroup) nameInputGroup.style.display = 'none';
+    // ✅ FIX 1: إزالة السطرين اللي كانوا بيخفوا name-input-group
+    // (كانوا بيخلوا زر تغيير الاسم يختفي مع كل إعادة رسم)
 
     dynamicGroup.appendChild(scrollContent);
-    
-    // ✅ هنا السر: نحدد للـ svg مكان مركز الخشب الأصلي (0) عشان زرار goToWood يعرف يروحله
+
     mainSvg.dataset.woodCenterOffset = (pageIndex * PAGE_WIDTH).toString();
-    
-    // ✅ نستخدم الدالة اللي هتعدل الـ viewBox عشان تشيل السالب
+
     updateDynamicSizes();
 
     _hasRenderedWood = true;

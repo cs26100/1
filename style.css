@@ -565,7 +565,6 @@ html, body {
   height: 100svh;
   overflow-x: auto;
   overflow-y: hidden;
-  scroll-behavior: smooth;
   direction: ltr;
   scrollbar-width: thin;
   scrollbar-color: #444 black;

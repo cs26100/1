@@ -2,7 +2,8 @@
 // sw.js - Service Worker
 // ====================================
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v7';
+// ✅ رفع الإصدار من v7 → v8 (precache list اتغيّرت: +network.js, -scroll-system.js)
+const CACHE_NAME = CACHE_FAMILY + '-cache-v8';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -29,12 +30,14 @@ const urlsToCache = [
    './javascript/core/state.js',
    './javascript/core/svg-generator.js',
    './javascript/core/update-checker.js',
+   // ✅ إضافة network.js (كان ناقص — بيستخدمه wood-interface.js)
+   './javascript/core/network.js',
    './javascript/groups-data.js',
    './javascript/ui/pdf-viewer.js',
    './javascript/ui/wood-interface.js',
    './javascript/ui/search-and-eye.js',
    './javascript/ui/ui-controls.js',
-   './javascript/ui/scroll-system.js',
+   // ✅ إزالة scroll-system.js (ملف ميت — مش مستورد في أي مكان)
    './javascript/features/leaderboard-core.js',
    './javascript/features/mini-game.js',
    './javascript/features/leaderboard-ui.js',
@@ -135,7 +138,6 @@ function precacheAll() {
         await Promise.all(urlsToCache.map(async url => {
             const fileName = url.split('/').pop() || 'index.html';
             try {
-                // ✅ Skip if already cached (same cache version = same files)
                 const existing = await cache.match(url);
                 if (existing) {
                     done++;
@@ -204,7 +206,6 @@ self.addEventListener('activate', event => {
 async function staleWhileRevalidate(event) {
     const request = event.request;
 
-    // ✅ لو الصفحة طلبت reload صريح، نروح للشبكة مباشرة
     if (request.cache === 'reload') {
         return fetch(request).catch(async () => (await caches.match(request)) || offlineResponse(request));
     }
@@ -288,7 +289,6 @@ self.addEventListener('fetch', event => {
 
     if (url.hostname === API_HOST && /\/(commits|releases)\//.test(url.pathname)) return;
 
-    // ✅ Navigation: cache-first (عرض فوري) + تحديث في الخلفية
     if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
         const networkUpdate = fetch(request, { cache: 'no-store' })
             .then(response => {
@@ -363,4 +363,4 @@ self.addEventListener('message', event => {
     }
 });
 
-console.log(`%c✅ Service Worker v3.2 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
+console.log(`%c✅ Service Worker v3.3 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');

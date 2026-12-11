@@ -230,24 +230,51 @@ export function setupBackButton() {
     console.log('✅ نظام التنقل الخلفي جاهز');
 }
 
+// ---------- ✅ التمرير الناعم المخصص (مدة أطول + easing) ----------
+function smoothScrollTo(container, targetLeft, duration = 900) {
+    if (!container) return;
+    const startLeft = container.scrollLeft;
+    const distance = targetLeft - startLeft;
+    if (Math.abs(distance) < 1) return;
+    
+    // نعطّل smooth behavior لو مفعّل عشان ما يتعارضش مع الـ animation اليدوي
+    const prevBehavior = container.style.scrollBehavior;
+    container.style.scrollBehavior = 'auto';
+    
+    const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const startTime = performance.now();
+    
+    const step = (now) => {
+        const elapsed = now - startTime;
+        const progress = Math.min(1, elapsed / duration);
+        const eased = easeInOutCubic(progress);
+        container.scrollLeft = startLeft + distance * eased;
+        if (progress < 1) {
+            requestAnimationFrame(step);
+        } else {
+            container.style.scrollBehavior = prevBehavior;
+        }
+    };
+    requestAnimationFrame(step);
+}
+
 // ---------- التنقل بين صفحة الخشب والخريطة ----------
 export function goToWood() {
     const scrollContainer = byId('scroll-container');
     if (scrollContainer) {
         const mainSvg = byId('main-svg');
         if (mainSvg) {
-            // ✅ قراءة الإزاحة المحفوظة للرجوع للمركز
             const offset = parseFloat(mainSvg.dataset.woodCenterOffset || '0');
             const viewBox = mainSvg.viewBox.baseVal;
             if (viewBox && viewBox.width > 0) {
                 const scale = scrollContainer.scrollWidth / viewBox.width;
                 const targetScroll = offset * scale;
-                scrollContainer.scrollTo({ left: targetScroll, behavior: 'smooth' });
+                smoothScrollTo(scrollContainer, targetScroll, 900);
             } else {
-                scrollContainer.scrollTo({ left: 0, behavior: 'smooth' });
+                smoothScrollTo(scrollContainer, 0, 900);
             }
         } else {
-            scrollContainer.scrollTo({ left: 0, behavior: 'smooth' });
+            smoothScrollTo(scrollContainer, 0, 900);
         }
     }
     if (topState() !== NAV_STATE.WOOD_VIEW) {
@@ -259,7 +286,7 @@ export function goToMapEnd() {
     const scrollContainer = byId('scroll-container');
     if (!scrollContainer) return;
     const maxScrollRight = scrollContainer.scrollWidth - scrollContainer.clientWidth;
-    scrollContainer.scrollTo({ left: maxScrollRight, behavior: 'smooth' });
+    smoothScrollTo(scrollContainer, maxScrollRight, 900);
     if (topState() !== NAV_STATE.MAP_VIEW) {
         pushNavigationState(NAV_STATE.MAP_VIEW);
     }

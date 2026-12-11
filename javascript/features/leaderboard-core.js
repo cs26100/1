@@ -7,12 +7,14 @@ import { getPlayerName, getDeviceId } from '../core/utils.js';
 
 // ─── ثوابت ─────────────────────
 export const LEADERBOARD_CACHE_KEY = 'leaderboard_top5_cache';
-export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000;   // 5 دقائق
-export const MAX_CLOUD_SCORES      = 5;
+export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000; // 5 دقائق
+export const MAX_CLOUD_SCORES = 5;
 
 // ════════════════════════════
-// 🏆 قائمة المتصدرين (قم بتعديل هذه القائمة يدوياً كل فترة)
+// 🏆 قائمة المتصدرين (تُعدَّل يدوياً)
 // ════════════════════════════
+// ملاحظة: القائمة دي يدوية (مش بتتجاب من السحابة). النتايج الجديدة بتتبعت
+// لـ Formspree كـ beacon للمراجعة، وأدمن الموقع بيحدّث القائمة دي يدوياً.
 const MANUAL_LEADERBOARD = [
     { name: "جورج رضا", score: 397 },
     { name: "محى", score: 0 },
@@ -20,7 +22,6 @@ const MANUAL_LEADERBOARD = [
     { name: "عبدالرحمن", score: 0 },
     { name: "كيرو", score: 0 }
 ];
-//═════════════════════════════
 
 // ─── كائن إدارة الكاش المحلي ─────────────
 export const LeaderboardCache = {
@@ -75,12 +76,9 @@ export const PersonalRecord = {
 };
 
 // ─── دوال جلب النتائج ────────────────
-
-// ✅ نرجع القائمة المدمجة مباشرة
 export async function fetchAllCloudScores() {
-    // نرجع نسخة من المصفوفة لتجنب أي تعديل غير مقصود على الأصل
+    // ⚠️ القائمة يدوية (مفيش جلب فعلي من السحابة)
     const scoresCopy = JSON.parse(JSON.stringify(MANUAL_LEADERBOARD));
-    // ترتيب تنازلي حسب النتيجة
     return scoresCopy.sort((a, b) => b.score - a.score);
 }
 
@@ -92,7 +90,6 @@ export async function fetchTop5(forceCloud = false) {
         }
     }
     
-    console.log('🌐 جلب Top5 من الكود المدمج...');
     const all = await fetchAllCloudScores();
     const top5 = all.slice(0, MAX_CLOUD_SCORES);
     
@@ -102,7 +99,6 @@ export async function fetchTop5(forceCloud = false) {
     return { data: top5, fromCache: false };
 }
 
-// لم يعد هناك داعي لهذه الدالة
 export async function pruneCloudScores() {
     return Promise.resolve();
 }
@@ -110,19 +106,20 @@ export async function pruneCloudScores() {
 // ─── إرسال النتيجة الجديدة ──────────────
 export async function sendScoreToServer(playerName, playerScore, deviceId) {
     try {
-        console.log('📤 إرسال النتيجة إلى Formspree...');
-        
         const formData = new FormData();
         formData.append('Type', 'Game_Score');
         formData.append('Player_Name', playerName);
         formData.append('Score', playerScore);
         formData.append('Device_ID', deviceId);
         formData.append('Timestamp', new Date().toLocaleString('ar-EG'));
-
-        // إرسال في الخلفية إلى Formspree
-        navigator.sendBeacon(FORMSPREE_URL, formData);
-        console.log('✅ تم إرسال النتيجة بنجاح (ستظهر في Formspree لتحديث القائمة)');
         
+        // ✅ فحص نتيجة sendBeacon (بترجع false لو فشلت — مثلاً الحجم كبير)
+        const queued = navigator.sendBeacon(FORMSPREE_URL, formData);
+        if (!queued) {
+            console.warn('⚠️ sendBeacon رجع false — النتيجة لم تُرسل');
+            return false;
+        }
+        console.log('✅ تم إرسال النتيجة لـ Formspree (للمراجعة اليدوية)');
         return true;
     } catch (error) {
         console.error('❌ خطأ في الإرسال:', error);

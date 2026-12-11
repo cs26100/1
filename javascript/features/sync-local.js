@@ -32,7 +32,7 @@ export function getPlugin(name) {
 // "./CCS/Lecture/x.pdf " → "CCS/Lecture/x.pdf"
 export function normalizeRepoPath(path) {
     let p = String(path || '').trim().replace(/^(\.?\/)+/, '');
-    try { p = decodeURIComponent(p); } catch (e) { }
+    try { p = decodeURIComponent(p); } catch (e) {}
     return p;
 }
 
@@ -43,7 +43,7 @@ function readIndex() {
 }
 
 function writeIndex(index) {
-    try { localStorage.setItem(INDEX_KEY, JSON.stringify(index)); } catch (e) { }
+    try { localStorage.setItem(INDEX_KEY, JSON.stringify(index)); } catch (e) {}
 }
 
 function treeSha(repoPath) {
@@ -81,13 +81,13 @@ async function ensureLocalCopy(Filesystem, repoPath) {
     const relPath = `${LOCAL_ROOT}/${repoPath}`;
     const sha = treeSha(repoPath);
     const index = readIndex();
-
+    
     let present = false;
     try {
         await Filesystem.stat({ path: relPath, directory: DIRECTORY });
         present = true;
-    } catch (e) { }
-
+    } catch (e) {}
+    
     const upToDate = present && !!index[repoPath] && (!sha || index[repoPath] === sha);
     if (!upToDate) {
         await downloadToDevice(Filesystem, remoteUrl(repoPath), relPath);
@@ -96,7 +96,7 @@ async function ensureLocalCopy(Filesystem, repoPath) {
         // ✅ إبلاغ واجهة الخشب إن فيه ملف جديد اتحمّل (لتحديث الشكل البصري)
         try {
             window.dispatchEvent(new CustomEvent('cs26:localFilesChanged', { detail: { path: repoPath } }));
-        } catch (e) { }
+        } catch (e) {}
     }
     const { uri } = await Filesystem.getUri({ path: relPath, directory: DIRECTORY });
     return { uri, fromCache: upToDate };
@@ -107,7 +107,7 @@ const errorCode = (e) => (e && (e.code || e.errorCode)) || ((String((e && e.mess
 async function openLocalFile(uri) {
     const plain = uri.replace(/^file:\/\//, '');
     let lastError = null;
-
+    
     const FileViewer = getPlugin('FileViewer');
     if (FileViewer) {
         for (const path of [plain, uri]) {
@@ -122,7 +122,7 @@ async function openLocalFile(uri) {
             }
         }
     }
-
+    
     const Share = getPlugin('Share');
     if (Share) {
         try {
@@ -133,20 +133,21 @@ async function openLocalFile(uri) {
             lastError = lastError || e;
         }
     }
-
+    
     console.error('❌ فتح الملف:', lastError);
     return { ok: false, message: 'الملف اتحفظ على الجهاز بس معرفتش أفتحه تلقائيًا. دوّر عليه في تطبيق الملفات (Android/data ← CS26).' };
 }
+
 export async function pruneUnusedFiles() {
     const Filesystem = getPlugin('Filesystem');
     if (!Filesystem) return;
     
-    if (!globalFileTree || globalFileTree.length === 0) return; 
+    if (!globalFileTree || globalFileTree.length === 0) return;
     
     const index = readIndex();
     const repoPaths = new Set(globalFileTree.map(f => f.path));
     let changed = false;
-
+    
     for (const path of Object.keys(index)) {
         if (!repoPaths.has(path)) {
             const relPath = `${LOCAL_ROOT}/${path}`;
@@ -162,15 +163,16 @@ export async function pruneUnusedFiles() {
     }
     if (changed) writeIndex(index);
 }
+
 export async function syncAndOpenFile(path) {
     if (!isNativeApp()) return { ok: false, message: 'الميزة دي متاحة في تطبيق الأندرويد بس.' };
-
+    
     const Filesystem = getPlugin('Filesystem');
     if (!Filesystem) return { ok: false, message: 'بلجن الملفات مش موجود في التطبيق.' };
-
+    
     const repoPath = normalizeRepoPath(path);
     if (!repoPath || repoPath.split('/').includes('..')) return { ok: false, message: 'مسار الملف غير صحيح.' };
-
+    
     let uri;
     try {
         ({ uri } = await ensureLocalCopy(Filesystem, repoPath));
