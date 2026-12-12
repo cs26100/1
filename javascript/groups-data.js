@@ -211,7 +211,7 @@ sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 D:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 1:{sat:[{cls:'m',href:'./X.pdf'}]},},
-E:{template:{
+E:{maps:[1],template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 1:{sat:[{cls:'m',href:'./X.pdf'}]},
 2:{sat:[{cls:'m',href:'./X.pdf'}]},
@@ -225,6 +225,5 @@ sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 10:{sat:[{cls:'m',href:'./X.pdf'}]},
 11:{sat:[{cls:'m',href:'./X.pdf'}]},
 12:{sat:[{cls:'m',href:'./X.pdf'}]},
-13:{sat:[{cls:'m',href:'./X.pdf'}]},
-//14:{sat:[{cls:'m',href:'./X.pdf'}]},
-  } };
+13:{sat:[{cls:'m',href:'./X.pdf'}]}
+        }};
