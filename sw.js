@@ -2,7 +2,7 @@
 // sw.js - Service Worker
 // ====================================
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v24';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v25';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
