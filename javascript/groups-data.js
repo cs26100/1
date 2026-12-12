@@ -2,8 +2,7 @@ export const WEEK_SPACING = 1024;
 export const GROUP_ACCESS = {
 A: ['707AECFC'],
 B: ['707AECFC'],
-C: ['707AECFC'],
-D: ['707AECFC']
+C: ['707AECFC']
 };
 export const GROUP_DATA = {
 F:{maps:[1],template:{
@@ -208,9 +207,21 @@ sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 C:{template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 1:{sat:[{cls:'m',href:'./X.pdf'}]},},
-D:{template:{
+D:{maps:[1],template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
-1:{sat:[{cls:'m',href:'./X.pdf'}]},},
+1:{sat:[{cls:'m',href:'./X.pdf'}]},
+2:{sat:[{cls:'m',href:'./X.pdf'}]},
+3:{sat:[{cls:'m',href:'./X.pdf'}]},
+4:{sat:[{cls:'m',href:'./X.pdf'}]},
+5:{sat:[{cls:'m',href:'./X.pdf'}]},
+6:{sat:[{cls:'m',href:'./X.pdf'}]},
+7:{sat:[{cls:'m',href:'./X.pdf'}]},
+8:{sat:[{cls:'m',href:'./X.pdf'}]},
+9:{sat:[{cls:'m',href:'./X.pdf'}]},
+10:{sat:[{cls:'m',href:'./X.pdf'}]},
+11:{sat:[{cls:'m',href:'./X.pdf'}]},
+12:{sat:[{cls:'m',href:'./X.pdf'}]},
+13:{sat:[{cls:'m',href:'./X.pdf'}]}},
 E:{maps:[1],template:{
 sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 1:{sat:[{cls:'m',href:'./X.pdf'}]},
@@ -225,5 +236,5 @@ sat:{transform:'translate(0,1024)',slots:[{x:1023,y:2453,w:1,h:1}]},},
 10:{sat:[{cls:'m',href:'./X.pdf'}]},
 11:{sat:[{cls:'m',href:'./X.pdf'}]},
 12:{sat:[{cls:'m',href:'./X.pdf'}]},
-13:{sat:[{cls:'m',href:'./X.pdf'}]}
-        }};
+13:{sat:[{cls:'m',href:'./X.pdf'}]}}
+};
