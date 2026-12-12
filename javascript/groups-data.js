@@ -27,6 +27,9 @@ wed:{transform:'translate(0,1828)',
 slots:[
 {x:829,y:0,w:123,h:417},
 {x:680,y:0,w:149,h:417}]},},
+13: {
+san: ['o', 'o', 'x']
+},
 12: {
 wed: [
 {cls:'m l',href:'./Precalculus/Lecture/08_The binomial theorem.pdf'},
