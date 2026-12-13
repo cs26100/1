@@ -1,4 +1,5 @@
-exportconstWEEK_SPACING=1024;exportconstGROUP_ACCESS={
+export const WEEK_SPACING = 1024;
+export const GROUP_ACCESS = {
 A:["707AECFC"],
 B:["707AECFC"],
 C:["707AECFC"],
