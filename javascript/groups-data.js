@@ -5,11 +5,13 @@ B:["707AECFC"],
 C:["707AECFC"],
 };export const GROUP_DATA={
 F:{
-maps:[1],template:{sat:{transform:"translate(0,277)",slots:[{x:827,y:0,w:125,h:415},{x:680,y:0,w:145,h:415},{x:535,y:0,w:145,h:415}]},sun:{transform:"translate(0,695)",slots:[{x:408,y:0,w:126,h:585.5},{x:148,y:0,w:258,h:585.5},{x:0,y:0,w:147,h:585.5}]},tue:{transform:"translate(0,1352)",slots:[{x:827,y:0,w:125,h:471},{x:534,y:0,w:145,h:471},{x:409,y:0,w:125,h:471},{x:148,y:0,w:254,h:471}]},wed:{transform:"translate(0,1828)",slots:[{x:829,y:0,w:123,h:417},{x:680,y:0,w:149,h:417}]}},
+maps:[2],template:{sat:{transform:"translate(0,277)",slots:[{x:827,y:0,w:125,h:415},{x:680,y:0,w:145,h:415},{x:535,y:0,w:145,h:415}]},sun:{transform:"translate(0,695)",slots:[{x:408,y:0,w:126,h:585.5},{x:148,y:0,w:258,h:585.5},{x:0,y:0,w:147,h:585.5}]},tue:{transform:"translate(0,1352)",slots:[{x:680,y:0,w:149,h:417},{x:534,y:0,w:145,h:471},{x:409,y:0,w:125,h:471},{x:148,y:0,w:254,h:471}]},wed:{transform:"translate(0,1828)",slots:[{x:829,y:0,w:123,h:417},{x:680,y:0,w:149,h:417}]}},
 13:{
 sun:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Business/Lecture/09_Leader ship and Decision Making.pdf"},"x"],
 sat:[{cls:"m ",href:"./X.pdf"},"x","x"],
-},12:{
+},
+maps:[1],template:{sat:{transform:"translate(0,277)",slots:[{x:827,y:0,w:125,h:415},{x:680,y:0,w:145,h:415},{x:535,y:0,w:145,h:415}]},sun:{transform:"translate(0,695)",slots:[{x:408,y:0,w:126,h:585.5},{x:148,y:0,w:258,h:585.5},{x:0,y:0,w:147,h:585.5}]},tue:{transform:"translate(0,1352)",slots:[{x:827,y:0,w:125,h:471},{x:534,y:0,w:145,h:471},{x:409,y:0,w:125,h:471},{x:148,y:0,w:254,h:471}]},wed:{transform:"translate(0,1828)",slots:[{x:829,y:0,w:123,h:417},{x:680,y:0,w:149,h:417}]}},
+12:{
 wed:[{cls:"m l",href:"./Precalculus/Lecture/08_The binomial theorem.pdf"},{cls:"m ",href:"./X.pdf"}],
 sun:["x","x",{cls:"m ",href:"./X.pdf"}],
 sat:[{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"}],
