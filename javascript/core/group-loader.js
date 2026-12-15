@@ -197,8 +197,8 @@ export async function loadGroupSVG(groupLetter) {
     if (!groupContainer) return;
     groupContainer.innerHTML = '';
 
-    const group = GROUP_DATA[groupLetter];
-    if (!group || !group.template) {
+const group = GROUP_DATA[groupLetter];
+if (!group || !Array.isArray(group.maps) || group.maps.length === 0) {
         groupContainer.innerHTML = `
             <g transform="translate(0,0)">
                 <rect x="0" y="0" width="1024" height="2454" fill="#111"/>

@@ -3,7 +3,7 @@
 // ============================================
 
 export const REPO_NAME = "1";
-export const APP_TITLE = "CS26";         // ← تم التعديل: كان "Semester 1" (بمسافة = اسم APK غلط)
+export const APP_TITLE = "CS26";
 export const GITHUB_USER = "cs26100";
 
 export const NEW_API_BASE = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}/contents`;
@@ -27,6 +27,47 @@ export const groupImagePaths = (groupLetter) => {
     return last && all.includes(last) ? [last, ...all.filter(path => path !== last)] : all;
 };
 
+// ═══════════════ helpers ═══════════════
+
+// مدى أرقام: range(2, 13) → [2,3,...,13]
+export const range = (from, to) =>
+    Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+// ═══════════════ getMapForWeek — الدالة الأساسية الجديدة ═══════════════
+/**
+ * بترجع الـ map object المخصص للأسبوع ده.
+ * الهيكل المتوقع:
+ *   group.maps = [
+ *     { number: 1, image: 'image/F/01.webp', weeks: [1], template: {...} },
+ *     { number: 2, image: 'image/F/02.webp', weeks: [2..13], template: {...} }
+ *   ]
+ *
+ * استراتيجية الاختيار:
+ *   1. بحث عن map بأسابيع تحتوي على الأسبوع ده (exact match)
+ *   2. لو مفيش: أقرب map رقمه ≤ الأسبوع (fallback)
+ *   3. لو مفيش: آخر map في القائمة (safety)
+ */
+export function getMapForWeek(group, week) {
+    if (!group || !Array.isArray(group.maps) || group.maps.length === 0) return null;
+
+    // الهيكل الجديد (objects)
+    if (typeof group.maps[0] === 'object' && group.maps[0] !== null) {
+        const exact = group.maps.find(m => Array.isArray(m.weeks) && m.weeks.includes(week));
+        if (exact) return exact;
+
+        const lower = group.maps
+            .filter(m => Number.isFinite(m.number) && m.number <= week)
+            .sort((a, b) => b.number - a.number)[0];
+        if (lower) {
+            console.warn(`⚠️ الأسبوع ${week} مش موجود في weeks أي map — استُخدم map ${lower.number}`);
+            return lower;
+        }
+        return group.maps[group.maps.length - 1];
+    }
+    return null;
+}
+
+// ═══════════════ legacy (deprecated — للتوافق مع الكود القديم) ═══════════════
 const pad2 = (n) => String(n).padStart(2, '0');
 
 function mapVersions(maps) {
@@ -38,7 +79,6 @@ function mapVersions(maps) {
         .sort((a, b) => b.from - a.from);
 }
 
-// ✅ تم تبسيطها لتعتمد فقط على النمط الصريح للصور
 export const weekImagePaths = (groupLetter, week, maps) => {
     const dir = `image/${groupLetter}/`;
     const chain = [];
@@ -53,6 +93,7 @@ export const rememberGroupImage = (groupLetter, path) => {
     try { localStorage.setItem(mapImageKey(groupLetter), path); } catch (e) { }
 };
 
+// ═══════════════ باقي الإعدادات ═══════════════
 export const THUMBS_DIR = 'thumbs';
 export const HIDDEN_FOLDERS = ['image', 'groups', 'javascript', THUMBS_DIR, 'android', 'ios', 'www', 'node_modules', 'scripts'];
 

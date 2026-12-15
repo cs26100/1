@@ -192,11 +192,12 @@ export function processRect(r) {
     if (r.classList.contains('w')) r.setAttribute('width', '113.5');
     if (r.classList.contains('hw')) r.setAttribute('width', '56.75');
 
-    let href = (r.getAttribute('data-href') || '').trim();   // مسافة زيادة في آخر الاسم كانت بتكسر الفتح والـ thumbnail
-    if (href && href !== '#' && !href.startsWith('http')) {
-        href = `${RAW_CONTENT_BASE}${href}`;
-        r.setAttribute('data-href', href);
-    }
+let href = (r.getAttribute('data-href') || '').trim();
+if (href && href !== '#' && !href.startsWith('http')) {
+    href = href.replace(/^(\.?\/)+/, '');   // ⬅️ يشيل ./ و / من الأول
+    href = `${RAW_CONTENT_BASE}${href}`;
+    r.setAttribute('data-href', href);
+}
 
     const dataFull = r.getAttribute('data-full-text');
     const fileName = href !== '#' ? href.split('/').pop().split('#')[0].split('.').slice(0, -1).join('.') : '';

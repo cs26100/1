@@ -7,7 +7,8 @@ import { initializeMiniGame } from './mini-game.js';
 import { loadLiveLeaderboard, refreshPersonalRecordUI } from './leaderboard-ui.js';
 import { PersonalRecord } from './leaderboard-core.js';
 import { getPlayerName, getDeviceId } from '../core/utils.js';
-import { fetchGlobalTree } from '../core/group-loader.js'; // ✅ استيراد جالب الشجرة
+import { fetchGlobalTree } from '../core/group-loader.js';
+import { GROUP_DATA } from '../groups-data.js';   // ⬅️ جديد
 
 export function initPreloadSystem() {
     const preloadDone = localStorage.getItem('preload_done');
@@ -16,18 +17,24 @@ export function initPreloadSystem() {
     if (!preloadDone && preloadScreen) {
         console.log('🔄 أول زيارة - تفعيل شاشة Preload مع اللعبة المصغرة');
 
-        // ✅ 1. تحميل شجرة الملفات من API في الخلفية
+        // ✅ 1. تحميل شجرة الملفات في الخلفية
         fetchGlobalTree().then(() => {
             console.log('⚡ تم تحميل شجرة الملفات مسبقاً في الخلفية');
         }).catch(() => {});
 
-        // ✅ 2. تحميل صور الخريطة الأساسية لكل الجروبات (الملف 01.webp) لتكون جاهزة
+        // ✅ 2. preload كل صور الخرائط من GROUP_DATA (بدل 01.webp الثابت)
         const groups = ['A', 'B', 'C', 'D', 'E', 'F'];
         groups.forEach(g => {
-            const img = new Image();
-            img.src = `image/${g}/01.webp`;
+            const group = GROUP_DATA[g];
+            if (!group || !Array.isArray(group.maps)) return;
+            group.maps.forEach(m => {
+                if (m.image) {
+                    const img = new Image();
+                    img.src = m.image;
+                }
+            });
         });
-        
+
         // ✅ 3. تحميل صورة الخشب الأساسية
         const woodImg = new Image();
         woodImg.src = 'image/wood.webp';

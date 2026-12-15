@@ -1,5 +1,5 @@
 import { WEEK_SPACING } from '../groups-data.js';
-import { weekImagePaths } from './config.js';
+import { getMapForWeek } from './config.js';
 
 const DEFAULT_SLOT_CLASS = 'o';
 
@@ -30,12 +30,11 @@ function renderSlot(c, item) {
 }
 
 export function generateGroupSVG(groupLetter, group) {
-  if (!group || !group.template) {
-    console.warn(`⚠️ المجموعة ${groupLetter} مش جاهزة`);
+  if (!group || !Array.isArray(group.maps) || group.maps.length === 0) {
+    console.warn(`⚠️ المجموعة ${groupLetter} مفيهاش maps`);
     return '';
   }
 
-  const template = group.template;
   const weekNums = Object.keys(group)
     .filter(k => /^\d+$/.test(k))
     .map(Number)
@@ -48,14 +47,18 @@ export function generateGroupSVG(groupLetter, group) {
   let out = `<g transform="translate(${outerX},0)">`;
 
   for (const N of weekNums) {
+    const map = getMapForWeek(group, N);
+    if (!map) {
+      console.warn(`⚠️ مفيش map للأسبوع ${N} في المجموعة ${groupLetter}`);
+      continue;
+    }
+
     out += `<g transform="translate(${-N * WEEK_SPACING},0)">`;
-    
-    // ✅ مسار واحد فقط ولا يوجد بدائل
-    const mapImage = weekImagePaths(groupLetter, N, group.maps)[0];
-    out += `<image data-src="${mapImage}" width="1024" height="2454"/>`;
+    out += `<image data-src="${map.image}" width="1024" height="2454"/>`;
     out += `<text x="512" y="2300" class="m">${N}</text>`;
 
     const week = group[N] || {};
+    const template = map.template || {};
 
     for (const [dayName, dayTpl] of Object.entries(template)) {
       const dataSlots = week[dayName] || [];
