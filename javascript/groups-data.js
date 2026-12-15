@@ -76,6 +76,7 @@ F: {
     }
   ],
   13:{
+    tue:[{cls:"m s",href:"./X.pdf"},"o","o","o"],
     sun:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Business/Lecture/09_Leader ship and Decision Making.pdf"},"x"],
     sat:[{cls:"m ",href:"./X.pdf"},"x","x"],
   },
