@@ -224,18 +224,32 @@ export function setupMouseWheelZoom() {
     const container = document.getElementById('scroll-container');
     const svg = document.getElementById('main-svg');
     if (!container || !svg) return;
+    if (container.dataset.zoomWired === '1') return;
+    container.dataset.zoomWired = '1';
 
-    container.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const delta = e.deltaY > 0 ? -0.1 : 0.1;
-        currentSvgZoom = Math.max(0.5, Math.min(4, currentSvgZoom + delta));
-
-        const baseHeight = 2454;
+    const applyZoom = (newZoom) => {
+        currentSvgZoom = Math.max(0.5, Math.min(4, newZoom));
+        const baseHeight = container.clientHeight || 2454;
         svg.style.height = `${baseHeight * currentSvgZoom}px`;
         svg.style.transition = 'height 0.1s ease-out';
+    };
+
+    container.addEventListener('wheel', (e) => {
+        let dy = e.deltaY;
+        let dx = e.deltaX;
+        if (e.deltaMode === 1) { dy *= 16; dx *= 16; }    
+        else if (e.deltaMode === 2) { dy *= 100; dx *= 100; } 
+        if (e.ctrlKey) {
+            e.preventDefault();
+                applyZoom(currentSvgZoom - dy * 0.001);
+            return;
+        }
+        if (Math.abs(dy) > Math.abs(dx)) {
+            e.preventDefault();
+            container.scrollLeft += dy;
+        }
     }, { passive: false });
 }
-
 export function resetSvgZoom() {
     currentSvgZoom = 1;
     const svg = document.getElementById('main-svg');

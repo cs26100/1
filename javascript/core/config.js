@@ -117,4 +117,4 @@ export const NAV_STATE = {
 export const FORMSPREE_URL = "https://formspree.io/f/xgakpwdj";
 export const lanes = [20, 50, 80];
 export const TAP_THRESHOLD_MS = 300;
-export const isTouchDevice = window.matchMedia('(hover: none)').matches;
+export const isTouchDevice = !window.matchMedia('(any-hover: hover)').matches;
