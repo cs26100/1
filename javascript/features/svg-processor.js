@@ -3,7 +3,7 @@
 // ============================================
 
 import { RAW_CONTENT_BASE, TAP_THRESHOLD_MS } from '../core/config.js';
-import { getCumulativeTranslate, getGroupImage, wrapText } from '../core/utils.js';
+import { getCumulativeTranslate, getGroupImage, wrapText, setTouchHoverActive } from '../core/utils.js';
 import { smartOpen } from '../ui/pdf-viewer.js';
 
 let lastOpenAt = 0;
@@ -37,6 +37,7 @@ export function cleanupHover() {
         rect: null, zoomPart: null, zoomText: null, zoomBg: null,
         baseText: null, baseBg: null, animationId: null, clipPathId: null
     });
+    setTouchHoverActive(false);
 }
 
 export function startHover() {
@@ -217,7 +218,6 @@ export function processRect(r) {
         r.parentNode.insertBefore(bg, txt);
     }
 
-    // ماوس / تابلت بماوس
     r.addEventListener('mouseover', (e) => {
         if (e.pointerType && e.pointerType !== 'mouse') return;
         if (Date.now() - lastTouchAt < 500) return;
@@ -242,28 +242,42 @@ export function processRect(r) {
     if (scrollContainer) {
         let rectTouchStartX = 0, rectTouchStartY = 0, rectTouchMoved = false;
         let rectTouchStartTime = 0, rectInitialScrollLeft = 0;
-        let holdTimer = null;
+        let holdTimer = null, holdTriggered = false;
 
         r.addEventListener('touchstart', function (e) {
-            if (e.touches.length > 1) { rectTouchMoved = true; clearTimeout(holdTimer); cleanupHover(); return; }
+            if (e.touches.length > 1) {
+                rectTouchMoved = true;
+                clearTimeout(holdTimer);
+                holdTriggered = false;
+                cleanupHover();
+                return;
+            }
             const t = e.touches[0];
             rectTouchStartTime = Date.now();
             rectInitialScrollLeft = scrollContainer.scrollLeft;
             rectTouchStartX = t?.clientX || 0;
             rectTouchStartY = t?.clientY || 0;
             rectTouchMoved = false;
+            holdTriggered = false;
 
-            // ✅ الهوفر باللمس بعد ثبات 280ms بس (عشان السحب مايتلغيش)
             clearTimeout(holdTimer);
             holdTimer = setTimeout(() => {
                 if (!rectTouchMoved && !document.body.classList.contains('disable-hover')) {
+                    holdTriggered = true;
                     startHover.call(r);
+                    setTouchHoverActive(true);
                 }
             }, 280);
         }, { passive: true });
 
         r.addEventListener('touchmove', function (e) {
-            if (e.touches.length > 1) { rectTouchMoved = true; clearTimeout(holdTimer); cleanupHover(); return; }
+            if (e.touches.length > 1) {
+                rectTouchMoved = true;
+                clearTimeout(holdTimer);
+                holdTriggered = false;
+                cleanupHover();
+                return;
+            }
             const t = e.touches[0];
             if (!t) return;
             const dx = t.clientX - rectTouchStartX;
@@ -271,14 +285,15 @@ export function processRect(r) {
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
                 rectTouchMoved = true;
                 clearTimeout(holdTimer);
-                cleanupHover();
+                // ✅ لا ننظف الهوفر لو كان ظهر بالفعل
+                // (لو لسه ما ظهرش، holdTimer اتلغى)
             }
         }, { passive: true });
 
         r.addEventListener('touchend', function (e) {
             if (e.touches.length > 0) return;
             clearTimeout(holdTimer);
-            if (!rectTouchMoved &&
+            if (!rectTouchMoved && !holdTriggered &&
                 Math.abs(scrollContainer.scrollLeft - rectInitialScrollLeft) < 10 &&
                 (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
                 openFile();
@@ -289,6 +304,7 @@ export function processRect(r) {
         r.addEventListener('touchcancel', () => {
             clearTimeout(holdTimer);
             rectTouchMoved = true;
+            holdTriggered = false;
             cleanupHover();
         }, { passive: true });
     }

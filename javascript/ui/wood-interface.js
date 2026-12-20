@@ -1,10 +1,10 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // =====================================
-console.log('%c[wood-interface] v19 — native 1-finger pan + pinch-safe', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v20 — touch hover persists during pan', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
-import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
+import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl, setTouchHoverActive } from '../core/utils.js';
 import { pushNavigationState, goToWood, getCurrentNavigationState, registerBackLayer, smoothScrollTo } from '../core/navigation.js';
 import { smartOpen } from './pdf-viewer.js';
 import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '../core/state.js';
@@ -63,7 +63,10 @@ if (typeof document !== 'undefined') {
 let activeCardHover = null;
 
 function cleanupCardHover() {
-    if (!activeCardHover) return;
+    if (!activeCardHover) {
+        setTouchHoverActive(false);
+        return;
+    }
     const h = activeCardHover;
     clearInterval(h.animationId);
     if (h.g) {
@@ -79,6 +82,7 @@ function cleanupCardHover() {
     if (h.zText) h.zText.remove();
     if (h.zBg) h.zBg.remove();
     activeCardHover = null;
+    setTouchHoverActive(false);
 }
 
 function startCardHover(g, info) {
@@ -548,6 +552,7 @@ export async function updateWoodInterface() {
                 };
 
                 let touchStartTime = 0, touchStartX = 0, touchStartY = 0, touchMoved = false;
+                let holdTimer = null, hoverTriggered = false;
 
                 g.addEventListener('mouseover', (e) => {
                     if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -559,32 +564,63 @@ export async function updateWoodInterface() {
                     cleanupCardHover();
                 });
                 g.addEventListener('touchstart', (e) => {
-                    if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
+                    if (e.touches.length > 1) {
+                        touchMoved = true;
+                        clearTimeout(holdTimer);
+                        hoverTriggered = false;
+                        cleanupCardHover();
+                        return;
+                    }
                     const touch = e.touches[0];
                     touchStartTime = Date.now();
                     touchStartX = touch?.clientX || 0;
                     touchStartY = touch?.clientY || 0;
                     touchMoved = false;
+                    hoverTriggered = false;
+                    clearTimeout(holdTimer);
+                    holdTimer = setTimeout(() => {
+                        if (!touchMoved && !document.body.classList.contains('disable-hover')) {
+                            hoverTriggered = true;
+                            startCardHover(g, hoverInfo);
+                            setTouchHoverActive(true);
+                        }
+                    }, 280);
                 }, { passive: true });
                 g.addEventListener('touchmove', (e) => {
-                    if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
+                    if (e.touches.length > 1) {
+                        touchMoved = true;
+                        clearTimeout(holdTimer);
+                        hoverTriggered = false;
+                        cleanupCardHover();
+                        return;
+                    }
                     const touch = e.touches[0];
                     if (touch) {
                         const dx = touch.clientX - touchStartX;
                         const dy = touch.clientY - touchStartY;
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { touchMoved = true; cleanupCardHover(); }
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                            touchMoved = true;
+                            clearTimeout(holdTimer);
+                            // لا cleanup لو hoverTriggered
+                        }
                     }
                 }, { passive: true });
                 g.addEventListener('touchend', (e) => {
                     if (e.touches.length > 0) return;
+                    clearTimeout(holdTimer);
                     cleanupCardHover();
-                    if (!touchMoved && Date.now() - touchStartTime < 500) {
+                    if (!touchMoved && !hoverTriggered && Date.now() - touchStartTime < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                     }
                 });
-                g.addEventListener('touchcancel', () => { touchMoved = true; cleanupCardHover(); }, { passive: true });
+                g.addEventListener('touchcancel', () => {
+                    clearTimeout(holdTimer);
+                    touchMoved = true;
+                    hoverTriggered = false;
+                    cleanupCardHover();
+                }, { passive: true });
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
                     cleanupCardHover();
@@ -715,6 +751,7 @@ export async function updateWoodInterface() {
 
                 let lpTimer = null, lpTriggered = false;
                 let tStart = 0, touchStartX = 0, touchStartY = 0, touchMoved = false;
+                let holdTimer = null, hoverTriggered = false;
 
                 g.addEventListener('mouseover', (e) => {
                     if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -726,13 +763,32 @@ export async function updateWoodInterface() {
                     cleanupCardHover();
                 });
                 g.addEventListener('touchstart', (e) => {
-                    if (e.touches.length > 1) { touchMoved = true; clearTimeout(lpTimer); cleanupCardHover(); return; }
+                    if (e.touches.length > 1) {
+                        touchMoved = true;
+                        clearTimeout(lpTimer);
+                        clearTimeout(holdTimer);
+                        hoverTriggered = false;
+                        cleanupCardHover();
+                        return;
+                    }
                     const touch = e.touches[0];
                     tStart = Date.now();
                     touchStartX = touch?.clientX || 0;
                     touchStartY = touch?.clientY || 0;
                     lpTriggered = false;
                     touchMoved = false;
+                    hoverTriggered = false;
+
+                    clearTimeout(holdTimer);
+                    holdTimer = setTimeout(() => {
+                        if (!touchMoved && !document.body.classList.contains('disable-hover')) {
+                            hoverTriggered = true;
+                            startCardHover(g, hoverInfo);
+                            setTouchHoverActive(true);
+                        }
+                    }, 280);
+
+                    clearTimeout(lpTimer);
                     lpTimer = setTimeout(() => {
                         lpTriggered = true;
                         if (navigator.vibrate) navigator.vibrate(50);
@@ -741,20 +797,32 @@ export async function updateWoodInterface() {
                     }, 500);
                 }, { passive: true });
                 g.addEventListener('touchmove', (e) => {
-                    clearTimeout(lpTimer);
-                    if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
+                    if (e.touches.length > 1) {
+                        touchMoved = true;
+                        clearTimeout(lpTimer);
+                        clearTimeout(holdTimer);
+                        hoverTriggered = false;
+                        cleanupCardHover();
+                        return;
+                    }
                     const touch = e.touches[0];
                     if (touch) {
                         const dx = touch.clientX - touchStartX;
                         const dy = touch.clientY - touchStartY;
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { touchMoved = true; cleanupCardHover(); }
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                            touchMoved = true;
+                            clearTimeout(lpTimer);
+                            clearTimeout(holdTimer);
+                            // لا cleanup لو hoverTriggered
+                        }
                     }
                 }, { passive: true });
                 g.addEventListener('touchend', (e) => {
                     if (e.touches.length > 0) return;
                     clearTimeout(lpTimer);
+                    clearTimeout(holdTimer);
                     cleanupCardHover();
-                    if (!lpTriggered && !touchMoved && Date.now() - tStart < 500) {
+                    if (!lpTriggered && !hoverTriggered && !touchMoved && Date.now() - tStart < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         smartOpen(item);
@@ -762,7 +830,9 @@ export async function updateWoodInterface() {
                 });
                 g.addEventListener('touchcancel', () => {
                     clearTimeout(lpTimer);
+                    clearTimeout(holdTimer);
                     touchMoved = true;
+                    hoverTriggered = false;
                     cleanupCardHover();
                 }, { passive: true });
                 g.addEventListener('click', (e) => {

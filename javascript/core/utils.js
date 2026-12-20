@@ -202,11 +202,16 @@ export function wrapText(el, maxW) {
 }
 
 // ------------------------------
-// 7. زوم الخريطة + Pan + Pinch
+// 7. زوم الخريطة + Pan + Pinch + Touch Hover Pan
 // ------------------------------
 let currentSvgZoom = 1;
 const MIN_SVG_ZOOM = 1;
 const MAX_SVG_ZOOM = 4;
+
+// ✅ علم لتفعيل الـ Pan اليدوي أثناء ظهور الهوفر باللمس
+let touchHoverActive = false;
+export function setTouchHoverActive(v) { touchHoverActive = !!v; }
+export function isTouchHoverActive() { return touchHoverActive; }
 
 export function setupMouseWheelZoom() {
     const container = document.getElementById('scroll-container');
@@ -219,7 +224,6 @@ export function setupMouseWheelZoom() {
 
     const updateTouchAction = () => {
         const zoomed = currentSvgZoom > MIN_SVG_ZOOM + 0.001;
-        // ✅ إصبع واحد = سحب طبيعي، إصبعين = Pinch JS
         container.style.touchAction = zoomed ? 'pan-x pan-y' : 'pan-x';
     };
     updateTouchAction();
@@ -292,8 +296,9 @@ export function setupMouseWheelZoom() {
         }
     }, { passive: false });
 
-    // ==================== Pinch-to-Zoom (إصبعين فقط) ====================
+    // ==================== اللمس: Pan بإصبع + Pinch بإصبعين ====================
     let pinch = null;
+    let hoverPanState = null;
 
     const getTouchDist = (touches) => {
         const dx = touches[0].clientX - touches[1].clientX;
@@ -306,6 +311,18 @@ export function setupMouseWheelZoom() {
     });
 
     container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+            const t = e.touches[0];
+            hoverPanState = {
+                startX: t.clientX,
+                startY: t.clientY,
+                startLeft: container.scrollLeft,
+                startTop: container.scrollTop
+            };
+        } else {
+            hoverPanState = null;
+        }
+
         if (e.touches.length === 2) {
             e.preventDefault();
             pinch = {
@@ -316,28 +333,42 @@ export function setupMouseWheelZoom() {
     }, { passive: false });
 
     container.addEventListener('touchmove', (e) => {
-        // إصبع واحد: نسيب المتصفح يعمل السحب الطبيعي (pan-x / pan-y)
-        if (e.touches.length !== 2) return;
-        if (!pinch) {
-            pinch = {
-                startDist: getTouchDist(e.touches),
-                startZoom: currentSvgZoom
-            };
+        // Pinch
+        if (e.touches.length === 2) {
+            if (!pinch) {
+                pinch = {
+                    startDist: getTouchDist(e.touches),
+                    startZoom: currentSvgZoom
+                };
+            }
+            e.preventDefault();
+            if (pinch.startDist <= 0) return;
+            const dist = getTouchDist(e.touches);
+            const scale = dist / pinch.startDist;
+            const newZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, pinch.startZoom * scale));
+            const mid = getMid(e.touches);
+            zoomAtClientPoint(newZoom, mid.x, mid.y);
+            return;
         }
-        e.preventDefault();
-        if (pinch.startDist <= 0) return;
-        const dist = getTouchDist(e.touches);
-        const scale = dist / pinch.startDist;
-        const newZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, pinch.startZoom * scale));
-        const mid = getMid(e.touches);
-        zoomAtClientPoint(newZoom, mid.x, mid.y);
+
+        // ✅ Pan يدوي أثناء وجود الهوفر باللمس
+        if (touchHoverActive && e.touches.length === 1 && hoverPanState) {
+            e.preventDefault();
+            const t = e.touches[0];
+            const dx = t.clientX - hoverPanState.startX;
+            const dy = t.clientY - hoverPanState.startY;
+            scrollInstant(hoverPanState.startLeft - dx, hoverPanState.startTop - dy);
+            return;
+        }
+        // غير كده: المتصفح يعمل native pan-x
     }, { passive: false });
 
     const endPinch = (e) => {
         if (!e.touches || e.touches.length < 2) pinch = null;
+        if (!e.touches || e.touches.length === 0) hoverPanState = null;
     };
     container.addEventListener('touchend', endPinch, { passive: true });
-    container.addEventListener('touchcancel', () => { pinch = null; }, { passive: true });
+    container.addEventListener('touchcancel', () => { pinch = null; hoverPanState = null; }, { passive: true });
 
     // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
     const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
@@ -421,6 +452,7 @@ export function setupMouseWheelZoom() {
 
 export function resetSvgZoom() {
     currentSvgZoom = 1;
+    touchHoverActive = false;
     const svg = document.getElementById('main-svg');
     const container = document.getElementById('scroll-container');
     if (svg) {
