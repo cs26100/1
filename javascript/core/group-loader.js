@@ -16,7 +16,7 @@ const TREE_CACHE_KEY = 'cs26_tree_cache';
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const TREE_REFRESH_DEBOUNCE_MS = 3000;
 
-// ✅ throttling للـ background sync (مرة كل ساعة)
+// ✅ throttling للـ background sync (مرة كل ساعة) إلا لو الشجرة محلية فقط
 const SYNC_LAST_KEY = 'cs26_last_bg_sync';
 const SYNC_MIN_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -25,7 +25,9 @@ let lastRefreshRequest = 0;
 let bootMode = 'normal';
 let loadSessionId = 0;
 let lastUserInteractionAt = Date.now();
-let _treeFromLocalonly = false;
+
+// ✅ مهم: تعريف الحالة (كان ناقص وسبب ReferenceError)
+let _treeFromLocalOnly = false;
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
@@ -70,8 +72,11 @@ function buildTreeFromLocalFiles() {
 
 // ---------- الجلب ----------
 export function fetchGlobalTree({ force = false } = {}) {
+    // ✅ لو المعروض حالياً ملفات محلية فقط، نجبر المحاولة من GitHub
     if (_treeFromLocalOnly) force = true;
+
     if (globalFileTree.length > 0 && !force) return Promise.resolve({ ok: true, changed: false });
+
     if (!force) {
         const cached = getCachedTree();
         if (cached) {
@@ -92,17 +97,17 @@ export function fetchGlobalTree({ force = false } = {}) {
         treePromise = loadGlobalTree().finally(() => { treePromise = null; });
     }
 
-  return treePromise.then(result => {
-    if (globalFileTree.length === 0 && (!result || !result.ok)) {
-        const localTree = buildTreeFromLocalFiles();
-        if (localTree.length > 0) {
-            setGlobalFileTree(localTree);
-            _treeFromLocalOnly = true; // ✅
-            console.log(`📁 عرض ${localTree.length} ملف من الجهاز (بدون نت)`);
+    return treePromise.then(result => {
+        if (globalFileTree.length === 0 && (!result || !result.ok)) {
+            const localTree = buildTreeFromLocalFiles();
+            if (localTree.length > 0) {
+                setGlobalFileTree(localTree);
+                _treeFromLocalOnly = true;
+                console.log(`📁 عرض ${localTree.length} ملف من الجهاز (بدون نت)`);
+            }
         }
-    }
-    return result || { ok: false, changed: false };
-});
+        return result || { ok: false, changed: false };
+    });
 }
 
 export function refreshGlobalTree() {
@@ -130,6 +135,7 @@ async function loadGlobalTree() {
             const changed = !isSameTree(globalFileTree, data.tree);
             setGlobalFileTree(data.tree);
             saveTreeToCache(data.tree);
+            _treeFromLocalOnly = false;
             console.log(`✅ شجرة الملفات من GitHub${changed ? ' (تغيّرت)' : ' (نفسها)'}`);
             return { ok: true, changed };
         }
@@ -263,15 +269,7 @@ export async function initializeGroup(groupLetter) {
 export async function initializeGroupFast(groupLetter) {
     const cachedTree = getCachedTree();
     const localFiles = buildTreeFromLocalFiles();
-// داخل initializeGroupFast:
-if (cachedTree) {
-    setGlobalFileTree(cachedTree);
-    _treeFromLocalOnly = false;
-} else if (localFiles.length > 0) {
-    setGlobalFileTree(localFiles);
-    _treeFromLocalOnly = true; // ✅
-    console.log(`📁 الشجرة من الملفات المحلية (${localFiles.length} ملف)`);
-}
+
     if (!cachedTree && localFiles.length === 0) {
         console.log('🐢 مفيش كاش — التحميل العادي');
         return false;
@@ -294,8 +292,10 @@ if (cachedTree) {
 
     if (cachedTree) {
         setGlobalFileTree(cachedTree);
+        _treeFromLocalOnly = false;
     } else if (localFiles.length > 0) {
         setGlobalFileTree(localFiles);
+        _treeFromLocalOnly = true;
         console.log(`📁 الشجرة من الملفات المحلية (${localFiles.length} ملف)`);
     }
 
@@ -329,13 +329,11 @@ if (cachedTree) {
 
 // ---------- المزامنة الصامتة ----------
 function scheduleBackgroundSync(groupLetter) {
-const last = parseInt(localStorage.getItem(SYNC_LAST_KEY) || '0', 10);
-if (!_treeFromLocalOnly && Date.now() - last < SYNC_MIN_INTERVAL_MS) return;
     const run = async () => {
         try {
-            // ✅ throttle: مرة واحدة كل ساعة
+            // ✅ throttle: مرة واحدة كل ساعة — إلا لو الشجرة محلية فقط
             const last = parseInt(localStorage.getItem(SYNC_LAST_KEY) || '0', 10);
-            if (Date.now() - last < SYNC_MIN_INTERVAL_MS) return;
+            if (!_treeFromLocalOnly && Date.now() - last < SYNC_MIN_INTERVAL_MS) return;
             localStorage.setItem(SYNC_LAST_KEY, String(Date.now()));
 
             const result = await fetchGlobalTree({ force: true });
