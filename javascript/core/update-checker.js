@@ -7,7 +7,7 @@ import { isNativeApp, getPlugin } from '../features/sync-local.js';
 
 const API = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}`;
 const RELEASE_CACHE_KEY = 'app_release_cache';
-const RELEASE_TTL_MS = 30 * 60 * 1000;
+const RELEASE_TTL_MS = 60 * 60 * 1000; // ✅ كان 30 دقيقة — بقى ساعة
 const BUTTON_TEXT_MAX_WIDTH = 360;
 const CACHE_NAME_RE = /^semester-1-cache-v(\d+)$/;
 
@@ -65,9 +65,6 @@ async function githubJson(url) {
     }
 }
 
-// ============================================
-// 🗂️ قراءة رقم الكاش: من SW أولاً، ثم CacheStorage
-// ============================================
 async function getCurrentCacheVersion() {
     try {
         if ('serviceWorker' in navigator) {
@@ -130,9 +127,6 @@ export function isNewerVersion(latest, current) {
     return false;
 }
 
-// ============================================
-// 🌐 تحديث الموقع
-// ============================================
 let siteBusy = false;
 
 async function checkWebUpdate() {
@@ -154,9 +148,6 @@ async function checkWebUpdate() {
     siteLabel.set('🆕 جاري التحديث...');
     await clearAppCaches();
     lsSet('last_commit_sha', latest);
-
-    // ✅ شيلنا lsRemove('preload_done') — الـ fast boot هيتعامل مع التحديث
-    // ✅ شيلنا كاش الشجرة عشان التشغيلة الجاية تجيب الشجرة الجديدة من GitHub
     try { localStorage.removeItem('cs26_tree_cache'); } catch (e) {}
 
     setTimeout(() => window.location.reload(), 150);
@@ -183,9 +174,6 @@ export async function checkForUpdates() {
     }
 }
 
-// ============================================
-// 📱 التطبيق (APK)
-// ============================================
 const appState = { native: false, release: null, installed: null };
 let appBusy = false;
 

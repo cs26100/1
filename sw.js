@@ -2,7 +2,7 @@
 // sw.js - Service Worker
 // ====================================
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v82';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v73';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -224,6 +224,24 @@ async function staleWhileRevalidate(event) {
     return update.catch(() => offlineResponse(request));
 }
 
+// ✅ shell cache-first: يجيب من الكاش فوراً بدون أي fetch في الخلفية
+async function shellCacheFirst(event) {
+    const request = event.request;
+    const cached = await caches.match(request, { ignoreSearch: true });
+    if (cached) return cached;
+
+    try {
+        const response = await fetch(request);
+        if (shouldCacheShell(request.url) && canCacheShell(response)) {
+            const copy = response.clone();
+            keepAlive(event, caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {}));
+        }
+        return response;
+    } catch (err) {
+        return offlineResponse(request);
+    }
+}
+
 async function cacheFirst(event) {
     const request = event.request;
     const cached = await caches.match(request);
@@ -312,7 +330,8 @@ self.addEventListener('fetch', event => {
     }
 
     if (url.origin === self.location.origin) {
-        event.respondWith(staleWhileRevalidate(event));
+        // ✅ cache-first بدون fetch في الخلفية
+        event.respondWith(shellCacheFirst(event));
     } else if (url.hostname === API_HOST) {
         event.respondWith(networkFirst(event));
     } else if (url.hostname === RAW_HOST || url.hostname === CDN_HOST) {
