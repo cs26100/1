@@ -246,24 +246,23 @@ export async function updateWoodInterface() {
             const relativePath = item.path.substring(folderPrefix.length);
             const pathParts = relativePath.split('/');
             const name = pathParts[0];
-            if (!itemsMap.has(name)) {
-                const isDir = pathParts.length > 1 || item.type === 'tree';
-                const isValidFile = isSupportedFile(item.path);
-                const lowerName = name.toLowerCase();
-                let isSubjectItem = false, mainSubject = null;
-                for (const subject of SUBJECT_FOLDERS) {
-                    if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
-                        isSubjectItem = true; mainSubject = subject; break;
-                    }
-                }
-const lowerName = name.toLowerCase();
-const isHiddenFolder = HIDDEN_FOLDERS.some(h => h.toLowerCase() === lowerName) || name.startsWith('.');
-if (isDir && !isHiddenFolder) {
-                    itemsMap.set(name, { name, type: 'dir', path: folderPrefix + name, isSubject: isSubjectItem, subject: mainSubject });
-                } else if (isValidFile && pathParts.length === 1) {
-                    itemsMap.set(name, { name, type: 'file', path: item.path, isSubject: isSubjectItem, subject: mainSubject });
-                }
-            }
+if (!itemsMap.has(name)) {
+    const isDir = pathParts.length > 1 || item.type === 'tree';
+    const isValidFile = isSupportedFile(item.path);
+    const lowerName = name.toLowerCase();
+    let isSubjectItem = false, mainSubject = null;
+    for (const subject of SUBJECT_FOLDERS) {
+        if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
+            isSubjectItem = true; mainSubject = subject; break;
+        }
+    }
+    const isHiddenFolder = HIDDEN_FOLDERS.some(h => h.toLowerCase() === lowerName) || name.startsWith('.');
+    if (isDir && !isHiddenFolder) {
+        itemsMap.set(name, { name, type: 'dir', path: folderPrefix + name, isSubject: isSubjectItem, subject: mainSubject });
+    } else if (isValidFile && pathParts.length === 1) {
+        itemsMap.set(name, { name, type: 'file', path: item.path, isSubject: isSubjectItem, subject: mainSubject });
+    }
+}
         }
     });
 
