@@ -1,12 +1,9 @@
 // ====================================
 // utils.js - دوال مساعدة عامة
 // ====================================
-import { translationMap, RAW_CONTENT_BASE, THUMBS_DIR, SUBJECT_FOLDERS } from './config.js';
+import { translationMap, RAW_CONTENT_BASE, THUMBS_DIR } from './config.js';
 import { thumbIndex, globalFileTree } from './state.js';
-export function resetBrowserZoomForOpen() {
-    resetBrowserZoom();
-    return false;
-}
+
 // ------------------------------
 // 1. HEX ID
 // ------------------------------
@@ -205,15 +202,16 @@ export function wrapText(el, maxW) {
 }
 
 // ------------------------------
-// 7. التحكم في الزوم (Zoom)
+// 7. زوم الخريطة + Pan (ماوس/Trackpad)
 // ------------------------------
 let currentSvgZoom = 1;
+const MIN_SVG_ZOOM = 1;      // ✅ ممنوع الزوم أقل من 1 (مفيش فراغ أسود تحت)
+const MAX_SVG_ZOOM = 4;
 
 /**
- * ✅ زوم الخريطة:
- *  - Ctrl + عجلة / Pinch على التاتش باد = زوم سلس
- *  - عجلة عادية / سحب إصبعين على التاتش باد = تمرير أفقي للخريطة
- *  - الأساس = ارتفاع الحاوية (يطابق CSS height: 100%) مش رقم ثابت
+ * - Ctrl + عجلة / Pinch على التاتش باد = زوم سلس حول المؤشر
+ * - عجلة عادية / سحب إصبعين = تمرير (رأسي native عند الزوم، أفقي عند zoom=1)
+ * - سحب بالماوس = Pan + auto-scroll عند الحواف (بدون الخروج عن المحتوى)
  */
 export function setupMouseWheelZoom() {
     const container = document.getElementById('scroll-container');
@@ -222,110 +220,226 @@ export function setupMouseWheelZoom() {
     if (container.dataset.zoomWired === '1') return;
     container.dataset.zoomWired = '1';
 
-    const applyZoom = (newZoom) => {
-        currentSvgZoom = Math.max(0.5, Math.min(4, newZoom));
-        const baseHeight = container.clientHeight || 2454;
-        svg.style.height = `${baseHeight * currentSvgZoom}px`;
-        svg.style.transition = 'height 0.1s ease-out';
+    const scrollInstant = (left, top) => {
+        const prev = container.style.scrollBehavior;
+        container.style.scrollBehavior = 'auto';
+        if (left != null) container.scrollLeft = left;
+        if (top != null) container.scrollTop = top;
+        container.style.scrollBehavior = prev;
     };
 
+    const updateOverflow = () => {
+        // ✅ رأسي يشتغل فقط عند zoom > 1
+        container.style.overflowY = currentSvgZoom > MIN_SVG_ZOOM + 0.001 ? 'auto' : 'hidden';
+        container.style.overflowX = 'auto';
+    };
+
+    const applyZoom = (newZoom, anchorClientX, anchorClientY) => {
+        const oldZoom = currentSvgZoom;
+        const clamped = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, newZoom));
+        if (Math.abs(clamped - oldZoom) < 0.0001) return;
+
+        const rect = container.getBoundingClientRect();
+        const px = anchorClientX != null ? anchorClientX - rect.left : container.clientWidth / 2;
+        const py = anchorClientY != null ? anchorClientY - rect.top : container.clientHeight / 2;
+
+        const contentX = container.scrollLeft + px;
+        const contentY = container.scrollTop + py;
+        const ratio = clamped / oldZoom;
+
+        currentSvgZoom = clamped;
+        const baseHeight = container.clientHeight || 2454;
+        svg.style.transition = 'none';
+        svg.style.height = `${baseHeight * currentSvgZoom}px`;
+        updateOverflow();
+
+        // ✅ نحافظ على النقطة اللي تحت المؤشر بعد الزوم (بدون rAF عشان rapid wheel events)
+        const newLeft = contentX * ratio - px;
+        const newTop = currentSvgZoom > MIN_SVG_ZOOM ? contentY * ratio - py : 0;
+        scrollInstant(newLeft, newTop);
+        if (currentSvgZoom <= MIN_SVG_ZOOM + 0.001) scrollInstant(container.scrollLeft, 0);
+    };
+
+    updateOverflow();
+
+    // ============ WHEEL / PINCH ============
     container.addEventListener('wheel', (e) => {
         let dy = e.deltaY, dx = e.deltaX;
         if (e.deltaMode === 1) { dy *= 16; dx *= 16; }
         else if (e.deltaMode === 2) { dy *= 100; dx *= 100; }
 
-        // 1) زوم: Ctrl + عجلة أو Pinch (الاتنين بيوصلوا كـ wheel مع ctrlKey)
+        // 1) زوم: Ctrl + عجلة أو Pinch على التاتش باد
         if (e.ctrlKey) {
             e.preventDefault();
-            applyZoom(currentSvgZoom - dy * 0.0012);
+            const factor = Math.exp(-dy * 0.0012);
+            applyZoom(currentSvgZoom * factor, e.clientX, e.clientY);
             return;
         }
 
-        // 2) تمرير: عجلة عادية (رأسية) → أفقي على الخريطة
+        // 2) عند الزوم: سيب المتصفح يعمل تمرير native (رأسي + أفقي)
+        const hasVerticalOverflow = container.scrollHeight > container.clientHeight + 1;
+        if (hasVerticalOverflow) return;
+
+        // 3) في zoom=1: العجلة الرأسية = تمرير أفقي للخريطة
         if (Math.abs(dy) > Math.abs(dx)) {
             e.preventDefault();
-            container.scrollLeft += dy;
+            scrollInstant(container.scrollLeft + dy, null);
         }
-        // أفقي (dx غالب) → سيب المتصفح يعمل scroll طبيعي
     }, { passive: false });
+
+    // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
+    const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
+        '#fixed-controls-layer, #js-toggle-container, .scroll-handle, ' +
+        '.drag-overlay, .api-error-group, .no-results-group';
+
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+    let edgeRaf = null;
+    const EDGE = 55;
+    const EDGE_MAX_STEP = 18;
+
+    const edgeLoop = () => {
+        if (!dragging) { edgeRaf = null; return; }
+        const rect = container.getBoundingClientRect();
+        let sx = 0, sy = 0;
+
+        if (lastX < rect.left + EDGE) sx = ((rect.left + EDGE - lastX) / EDGE) * EDGE_MAX_STEP;
+        else if (lastX > rect.right - EDGE) sx = -(((lastX - (rect.right - EDGE)) / EDGE) * EDGE_MAX_STEP);
+
+        if (lastY < rect.top + EDGE) sy = ((rect.top + EDGE - lastY) / EDGE) * EDGE_MAX_STEP;
+        else if (lastY > rect.bottom - EDGE) sy = -(((lastY - (rect.bottom - EDGE)) / EDGE) * EDGE_MAX_STEP);
+
+        if (sx !== 0 || sy !== 0) {
+            scrollInstant(container.scrollLeft + sx, container.scrollTop + sy);
+        }
+        edgeRaf = requestAnimationFrame(edgeLoop);
+    };
+
+    container.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        if (e.target.closest && e.target.closest(INTERACTIVE_SEL)) return;
+
+        // متبدأش Pan لو المستخدم ماسك سكرول بار native
+        const rect = container.getBoundingClientRect();
+        const inScrollbarX = (e.clientX - rect.left) >= container.clientWidth;
+        const inScrollbarY = (e.clientY - rect.top) >= container.clientHeight;
+        if (inScrollbarX || inScrollbarY) return;
+
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        try { container.setPointerCapture(e.pointerId); } catch (err) {}
+        container.style.cursor = 'grabbing';
+        container.style.userSelect = 'none';
+        e.preventDefault();
+
+        if (!edgeRaf) edgeRaf = requestAnimationFrame(edgeLoop);
+    });
+
+    container.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        scrollInstant(container.scrollLeft - dx, container.scrollTop - dy);
+    });
+
+    const endDrag = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        try { container.releasePointerCapture(e.pointerId); } catch (err) {}
+        container.style.cursor = '';
+        container.style.userSelect = '';
+        if (edgeRaf) { cancelAnimationFrame(edgeRaf); edgeRaf = null; }
+    };
+    container.addEventListener('pointerup', endDrag);
+    container.addEventListener('pointercancel', endDrag);
+
+    window.addEventListener('resize', () => {
+        if (currentSvgZoom > MIN_SVG_ZOOM + 0.001) {
+            const baseHeight = container.clientHeight || 2454;
+            svg.style.transition = 'none';
+            svg.style.height = `${baseHeight * currentSvgZoom}px`;
+        }
+    });
 }
 
 export function resetSvgZoom() {
     currentSvgZoom = 1;
     const svg = document.getElementById('main-svg');
+    const container = document.getElementById('scroll-container');
     if (svg) {
         svg.style.transition = 'none';
         svg.style.height = '';
     }
+    if (container) {
+        container.style.overflowY = 'hidden';
+        container.style.overflowX = 'auto';
+        container.scrollTop = 0;
+    }
 }
 
 // ------------------------------
-// 8. التحكم في زوم المتصفح (Viewport)
+// 8. قفل زوم المتصفح بالكامل (عشان الخريطة ما تخرجش عن الإطار)
 // ------------------------------
-const VIEWPORT_ZOOMABLE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes';
-const VIEWPORT_NUDGE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.01, user-scalable=yes';
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
-const LOCK_MIN_MS = 60;
-const RETURN_DEBOUNCE_MS = 250;
-
-let zoomLockedAt = 0;
-let zoomUnlockTimer = null;
-let zoomNudgeTimer = null;
-let lastReturnAt = -Infinity;
-
 const viewportMeta = () => document.querySelector('meta[name=viewport]');
 
+function lockBrowserViewport() {
+    const vp = viewportMeta();
+    if (vp && vp.content !== VIEWPORT_LOCKED) vp.content = VIEWPORT_LOCKED;
+}
+
+// متوافقة مع أي كود قديم بينادي عليها — تفضل مقفولة
 export function unlockBrowserZoom() {
-    clearTimeout(zoomUnlockTimer);
-    clearTimeout(zoomNudgeTimer);
-    zoomUnlockTimer = zoomNudgeTimer = null;
-    const viewport = viewportMeta();
-    if (viewport && viewport.content !== VIEWPORT_ZOOMABLE) viewport.content = VIEWPORT_ZOOMABLE;
+    lockBrowserViewport();
 }
 
 export function resetBrowserZoom() {
-    const viewport = viewportMeta();
-    if (!viewport) return;
-    clearTimeout(zoomNudgeTimer);
-    viewport.content = VIEWPORT_LOCKED;
-    zoomLockedAt = performance.now();
-
-    clearTimeout(zoomUnlockTimer);
-    requestAnimationFrame(unlockBrowserZoom);
-    zoomUnlockTimer = setTimeout(unlockBrowserZoom, 120);
+    lockBrowserViewport();
+    if (window.scrollX !== 0 || window.scrollY !== 0) {
+        try { window.scrollTo(0, 0); } catch (e) {}
+    }
 }
 
-function unlockIfStuck() {
-    const viewport = viewportMeta();
-    if (!viewport || viewport.content !== VIEWPORT_LOCKED) return;
-    if (performance.now() - zoomLockedAt < LOCK_MIN_MS) return;
-    unlockBrowserZoom();
-}
-
-function nudgeZoomLimits() {
-    const viewport = viewportMeta();
-    if (!viewport || viewport.content === VIEWPORT_LOCKED) return;
-    clearTimeout(zoomNudgeTimer);
-    viewport.content = VIEWPORT_NUDGE;
-    zoomNudgeTimer = setTimeout(unlockBrowserZoom, 100);
+// pdf-viewer.js بيستوردها — نرجع false ونقفل الزوم
+export function resetBrowserZoomForOpen() {
+    resetBrowserZoom();
+    return false;
 }
 
 export function restoreZoomAfterReturn() {
-    const now = performance.now();
-    if (now - lastReturnAt < RETURN_DEBOUNCE_MS) return;
-    lastReturnAt = now;
-    unlockIfStuck();
-    nudgeZoomLimits();
-    setTimeout(nudgeZoomLimits, 700);
+    lockBrowserViewport();
+    if (window.scrollX !== 0 || window.scrollY !== 0) {
+        try { window.scrollTo(0, 0); } catch (e) {}
+    }
 }
 
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'hidden') restoreZoomAfterReturn();
-});
-document.addEventListener('resume', restoreZoomAfterReturn);
-window.addEventListener('focus', restoreZoomAfterReturn);
-window.addEventListener('pageshow', (e) => { if (e.persisted) restoreZoomAfterReturn(); });
-window.addEventListener('touchstart', unlockIfStuck, { capture: true, passive: true });
+// قفل فوري + منع الإيماءات
+lockBrowserViewport();
+if (typeof document !== 'undefined') {
+    const preventGesture = (e) => { e.preventDefault(); };
+    document.addEventListener('gesturestart', preventGesture, { passive: false });
+    document.addEventListener('gesturechange', preventGesture, { passive: false });
+    document.addEventListener('gestureend', preventGesture, { passive: false });
+
+    // منع pinch-to-zoom باللمس المتعدد
+    document.addEventListener('touchmove', (e) => {
+        if (e.touches && e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+
+    // منع Ctrl+wheel اللي بيكبّر صفحة المتصفح (زوم الخريطة بيتعامل معاه في setupMouseWheelZoom)
+    document.addEventListener('wheel', (e) => {
+        if (e.ctrlKey) e.preventDefault();
+    }, { passive: false });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'hidden') lockBrowserViewport();
+    });
+    window.addEventListener('resize', lockBrowserViewport);
+    window.addEventListener('pageshow', (e) => { if (e.persisted) lockBrowserViewport(); });
+}
 
 // ------------------------------
 // 9. isShown
@@ -352,8 +466,9 @@ export function rawFileUrl(path) {
     const clean = String(path || '').trim();
     if (/^https?:\/\//i.test(clean)) return clean;
 
-    const url = RAW_CONTENT_BASE + clean.replace(/^(\.?\/)+/, '').split('/').map(encodeURIComponent).join('/');
-    const entry = globalFileTree.find(e => e.type === 'blob' && e.path === clean);
+    const lookup = clean.replace(/^(\.?\/)+/, '');
+    const url = RAW_CONTENT_BASE + lookup.split('/').map(encodeURIComponent).join('/');
+    const entry = globalFileTree.find(e => e.type === 'blob' && e.path === lookup);
     const sha = entry ? entry.sha : null;
     return sha ? `${url}?v=${sha.slice(0, 8)}` : url;
 }
