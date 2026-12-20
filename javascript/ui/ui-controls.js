@@ -166,16 +166,55 @@ export function setupBackButtonInSVG(getCurrentFolder, setCurrentFolder, updateW
     }
 }
 
-// ✅ زر فحص النت (الركن 0:0)
 let netButtonWired = false;
+const NET_STATES = {
+    online:   { icon: '🌐',    label: 'ON'  },
+    offline:  { icon: '❌️🌐',  label: 'OFF' },
+    checking: { icon: '⏳',    label: '...' }
+};
 
 export function setupNetCheckButton() {
     const btn = document.getElementById('net-check-btn');
     const rect = document.getElementById('net-check-rect');
     const icon = document.getElementById('net-check-icon');
     const label = document.getElementById('net-check-label');
-    const hint = document.getElementById('net-check-hint');
     if (!btn || !rect || !label) return;
+
+    const applyState = (state) => {
+        const cfg = NET_STATES[state] || NET_STATES.offline;
+
+        if (icon) icon.textContent = cfg.icon;
+        label.textContent = cfg.label;
+        label.style.fill = '#ffffff';
+
+        if (state === 'checking') {
+            rect.style.fill = '#ff9800';
+            rect.style.stroke = '#ffffff';
+            rect.style.strokeWidth = '2';
+        } else if (state === 'online') {
+            rect.style.fill = '#1b5e20';
+            rect.style.stroke = '#a5d6a7';
+            rect.style.strokeWidth = '2';
+        } else {
+            rect.style.fill = '#b71c1c';
+            rect.style.stroke = '#ff8a80';
+            rect.style.strokeWidth = '2';
+        }
+    };
+
+    applyState(isOnlineNow() ? 'online' : 'offline');
+    onNetworkChange((online) => applyState(online ? 'online' : 'offline'));
+
+    if (netButtonWired) return;
+    netButtonWired = true;
+
+    btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        applyState('checking');
+        const ok = await verifyOnline({ force: true });
+        applyState(ok ? 'online' : 'offline');
+    });
+}
 
     const applyState = (state) => {
         if (state === 'checking') {
