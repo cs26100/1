@@ -168,7 +168,7 @@ function schedulePeriodicSwUpdate() {
 document.addEventListener('DOMContentLoaded', async () => {
     window.__appBooted = true;
     console.log('✅ script.js تم تحميله بالكامل');
-
+    try { setupMouseWheelZoom(); } catch (e) {}
     const hoverSwitch = document.getElementById('js-toggle');
     if (hoverSwitch) {
         const savedHoverState = localStorage.getItem('disable_hover');

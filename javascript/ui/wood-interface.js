@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // =====================================
-console.log('%c[wood-interface] v16 — all files as preview cards + old state visuals', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v17 — preview cards hover (glow + zoom text)', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
@@ -36,7 +36,6 @@ const isSupportedFile = (path) => {
 };
 const isImageFile = (path) => IMAGE_EXTENSIONS.includes(path.split('.').pop().toLowerCase());
 
-// ✅ أيقونة لكل نوع
 const getFileEmoji = (path) => {
     const ext = path.split('.').pop().toLowerCase();
     if (IMAGE_EXTENSIONS.includes(ext)) return '🖼️';
@@ -57,6 +56,122 @@ let _browserCachedFiles = null;
 let _browserCachedAt = 0;
 let _networkListenerSetup = false;
 
+// ✅ لمكافحة الـ hover الوهمي بعد اللمس (نفس منطق svg-processor)
+let lastTouchAt = 0;
+if (typeof document !== 'undefined') {
+    document.addEventListener('touchstart', () => { lastTouchAt = Date.now(); }, { passive: true, capture: true });
+}
+
+// ✅ حالة الهوفر الحالية لبطاقات الخشب
+let activeCardHover = null;
+
+function cleanupCardHover() {
+    if (!activeCardHover) return;
+    const h = activeCardHover;
+    clearInterval(h.animationId);
+    if (h.g) {
+        h.g.removeAttribute('transform');
+        h.g.style.filter = '';
+    }
+    if (h.frameRect) {
+        h.frameRect.style.stroke = h.baseStroke;
+        h.frameRect.style.strokeWidth = h.baseStrokeWidth;
+    }
+    if (h.nameLabel) h.nameLabel.style.opacity = h.nameLabelOpacity;
+    if (h.nameBg) h.nameBg.style.opacity = h.nameBgOpacity;
+    if (h.zText) h.zText.remove();
+    if (h.zBg) h.zBg.remove();
+    activeCardHover = null;
+}
+
+function startCardHover(g, info) {
+    if (!g || !info) return;
+    if (activeCardHover && activeCardHover.g === g) return;
+    cleanupCardHover();
+    if (document.body.classList.contains('disable-hover')) return;
+
+    const mainSvg = document.getElementById('main-svg');
+    const dynamicGroup = document.getElementById('dynamic-links-group');
+    if (!mainSvg || !dynamicGroup) return;
+
+    const { x, y, width, height, frameRect, nameLabel, nameBg, baseStroke, baseStrokeWidth, fullText } = info;
+    const cx = x + width / 2;
+    const cy = y + height / 2;
+
+    // 1) تكبير البطاقة
+    g.setAttribute('transform', `translate(${cx} ${cy}) scale(1.12) translate(${-cx} ${-cy})`);
+
+    // 2) إخفاء النص الأصلي
+    let nameLabelOpacity = null, nameBgOpacity = null;
+    if (nameLabel) { nameLabelOpacity = nameLabel.style.opacity || '1'; nameLabel.style.opacity = '0'; }
+    if (nameBg) { nameBgOpacity = nameBg.style.opacity || '1'; nameBg.style.opacity = '0'; }
+
+    // 3) Glow بلون الإطار
+    const glowColor = (baseStroke && baseStroke !== 'none') ? baseStroke : '#ffca28';
+    if (frameRect) {
+        frameRect.style.strokeWidth = ((parseFloat(baseStrokeWidth) || 2) + 2) + 'px';
+        frameRect.style.stroke = glowColor;
+    }
+    let step = 0;
+    g.style.filter = `drop-shadow(0 0 14px ${glowColor})`;
+    const animationId = setInterval(() => {
+        step += 0.2;
+        const glowPower = 14 + Math.sin(step) * 6;
+        g.style.filter = `drop-shadow(0 0 ${glowPower}px ${glowColor})`;
+        if (frameRect) frameRect.style.stroke = glowColor;
+    }, 100);
+
+    // 4) صندوق النص المكبّر (نفس شكل الخريطة)
+    const zText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    zText.textContent = fullText;
+    zText.setAttribute('x', cx);
+    zText.setAttribute('text-anchor', 'middle');
+    zText.style.dominantBaseline = 'central';
+    zText.style.fill = 'white';
+    zText.style.fontWeight = 'bold';
+    zText.style.pointerEvents = 'none';
+    zText.style.fontFamily = "'Segoe UI', Tahoma, sans-serif";
+    let fontSize = 28;
+    zText.style.fontSize = fontSize + 'px';
+    dynamicGroup.appendChild(zText);
+
+    let bbox = zText.getBBox();
+    let guard = 0;
+    while (bbox.width > 720 && fontSize > 14 && guard++ < 20) {
+        fontSize -= 2;
+        zText.style.fontSize = fontSize + 'px';
+        bbox = zText.getBBox();
+    }
+
+    const paddingX = Math.max(bbox.width * 0.20, 60);
+    const paddingY = Math.max(bbox.height * 0.35, 30);
+    const zBgW = bbox.width + paddingX * 2;
+    const zBgH = bbox.height + paddingY * 2;
+    const zBgX = cx - zBgW / 2;
+    const zBgY = cy - zBgH / 2;
+
+    const zBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    zBg.setAttribute('x', zBgX);
+    zBg.setAttribute('y', zBgY);
+    zBg.setAttribute('width', zBgW);
+    zBg.setAttribute('height', zBgH);
+    zBg.setAttribute('rx', '15');
+    zBg.style.fill = 'rgba(0,0,0,0.94)';
+    zBg.style.pointerEvents = 'none';
+    zBg.style.stroke = glowColor;
+    zBg.style.strokeWidth = '2';
+    dynamicGroup.insertBefore(zBg, zText);
+    zText.setAttribute('y', zBgY + zBgH / 2);
+
+    activeCardHover = {
+        g, frameRect, nameLabel, nameBg,
+        nameLabelOpacity, nameBgOpacity,
+        baseStroke, baseStrokeWidth,
+        animationId, zText, zBg
+    };
+}
+
+// ---------- الشبكة ----------
 function ensureNetworkSetup() {
     if (_networkListenerSetup) return;
     _networkListenerSetup = true;
@@ -133,6 +248,7 @@ async function cleanStaleSWCache() {
 // ---------- تحديث واجهة الخشب ----------
 export async function updateWoodInterface() {
     ensureNetworkSetup();
+    cleanupCardHover(); // ✅ أي hover قديم بيتشال قبل إعادة الرسم
 
     const dynamicGroup = document.getElementById('dynamic-links-group');
     const backBtnText = document.getElementById('back-btn-text');
@@ -249,7 +365,7 @@ export async function updateWoodInterface() {
             if (!itemsMap.has(name)) {
                 const isDir = pathParts.length > 1 || item.type === 'tree';
                 const isValidFile = isSupportedFile(item.path);
-                const lowerName = name.toLowerCase(); // ✅ مرة واحدة بس
+                const lowerName = name.toLowerCase();
                 let isSubjectItem = false, mainSubject = null;
                 for (const subject of SUBJECT_FOLDERS) {
                     if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
@@ -309,7 +425,6 @@ export async function updateWoodInterface() {
     let subjectIndex = 0;
     const subjectKeys = Object.keys(itemsBySubject);
 
-    // ✅ helper: يبني بطاقة معاينة بنفس التخطيط
     const buildCardShell = (x, y, width, height) => {
         const clipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
         const clipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
@@ -391,7 +506,6 @@ export async function updateWoodInterface() {
 
             const cleanName = item.name.replace(/\.[^/.]+$/, "");
 
-            // ---- search filter ----
             let shouldDisplay = true;
             let filteredCount = 0;
             if (item.type === 'dir') {
@@ -403,7 +517,6 @@ export async function updateWoodInterface() {
                     const fileArabic = autoTranslate(fileName);
                     return isInsideFolder && isValidFile && (normalizeArabic(fileName).includes(query) || normalizeArabic(fileArabic).includes(query));
                 }).length;
-                // ✅ اخفي أي فولدر فاضي (حتى بدون بحث)
                 if (filteredCount === 0) shouldDisplay = false;
             } else {
                 const arabicName = autoTranslate(cleanName);
@@ -433,28 +546,61 @@ export async function updateWoodInterface() {
 
                 g.appendChild(r); g.appendChild(t);
 
-                let longPressTimer = null, longPressTriggered = false, touchStartTime = 0;
-                g.addEventListener('touchstart', () => {
+                const hoverInfo = {
+                    x, y, width, height,
+                    frameRect: r,
+                    nameLabel: t,
+                    nameBg: null,
+                    baseStroke: r.style.stroke,
+                    baseStrokeWidth: r.style.strokeWidth,
+                    fullText: `📁 (${filteredCount}) ${cleanName}`
+                };
+
+                let longPressTimer = null, longPressTriggered = false, touchStartTime = 0, touchStartX = 0, touchStartY = 0;
+
+                g.addEventListener('mouseover', (e) => {
+                    if (e.pointerType && e.pointerType !== 'mouse') return;
+                    if (Date.now() - lastTouchAt < 500) return;
+                    startCardHover(g, hoverInfo);
+                });
+                g.addEventListener('mouseout', (e) => {
+                    if (e.pointerType && e.pointerType !== 'mouse') return;
+                    cleanupCardHover();
+                });
+                g.addEventListener('touchstart', (e) => {
                     touchStartTime = Date.now();
+                    touchStartX = e.touches[0]?.clientX || 0;
+                    touchStartY = e.touches[0]?.clientY || 0;
                     longPressTriggered = false;
                     longPressTimer = setTimeout(() => { longPressTriggered = true; }, 500);
+                    if (!document.body.classList.contains('disable-hover')) startCardHover(g, hoverInfo);
+                }, { passive: true });
+                g.addEventListener('touchmove', (e) => {
+                    clearTimeout(longPressTimer);
+                    if (e.touches[0]) {
+                        const dx = e.touches[0].clientX - touchStartX;
+                        const dy = e.touches[0].clientY - touchStartY;
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cleanupCardHover();
+                    }
                 }, { passive: true });
                 g.addEventListener('touchend', (e) => {
                     clearTimeout(longPressTimer);
+                    cleanupCardHover();
                     if (!longPressTriggered && Date.now() - touchStartTime < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                     }
                 });
-                g.addEventListener('touchmove', () => clearTimeout(longPressTimer), { passive: true });
+                g.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); cleanupCardHover(); }, { passive: true });
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
+                    cleanupCardHover();
                     resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                 });
             }
 
-            // ==================== ملف (كل الأنواع) ====================
+            // ==================== ملف ====================
             else {
                 const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + '...' : cleanName;
                 const thumbUrl = getThumbUrl(item.path);
@@ -471,24 +617,20 @@ export async function updateWoodInterface() {
                 const shell = buildCardShell(x, y, width, height);
                 const clipAttr = `url(#${shell.clipId})`;
 
-                // ✅ الحالات البصرية (زي النظام القديم)
                 const downloaded = isFileDownloaded(item.path);
                 let statusIcon = null;
                 if (downloaded) {
-                    // ✅ محمّل → عادي (جاهز للفتح المباشر بدون نت)
                     shell.frameRect.style.stroke = '#ffca28';
                     shell.frameRect.style.strokeWidth = '3';
                 } else if (isOnline) {
-                    // 🌐 أونلاين + مش محمّل → بوردر أحمر واضح
                     shell.frameRect.style.stroke = '#ff5555';
                     shell.frameRect.style.strokeWidth = '5';
                     statusIcon = '🌐';
                 } else {
-                    // 🔒 أوفلاين + مش محمّل → شبه شفاف
                     g.style.opacity = '0.4';
                     shell.frameRect.style.stroke = 'rgba(255,255,255,0.25)';
                     shell.frameRect.style.strokeWidth = '2';
-                    statusIcon = '🔒';
+                    statusIcon = '❌️🌐';
                 }
 
                 const placeholderIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -571,27 +713,61 @@ export async function updateWoodInterface() {
                 g.appendChild(shell.frameRect);
                 if (statusBadge) g.appendChild(statusBadge);
 
-                let lpTimer = null, lpTriggered = false, tStart = 0;
-                g.addEventListener('touchstart', () => {
+                const hoverInfo = {
+                    x, y, width, height,
+                    frameRect: shell.frameRect,
+                    nameLabel,
+                    nameBg: shell.nameBg,
+                    baseStroke: shell.frameRect.style.stroke,
+                    baseStrokeWidth: shell.frameRect.style.strokeWidth,
+                    fullText: `${emoji} ${cleanName}`
+                };
+
+                let lpTimer = null, lpTriggered = false, tStart = 0, touchStartX = 0, touchStartY = 0;
+
+                g.addEventListener('mouseover', (e) => {
+                    if (e.pointerType && e.pointerType !== 'mouse') return;
+                    if (Date.now() - lastTouchAt < 500) return;
+                    startCardHover(g, hoverInfo);
+                });
+                g.addEventListener('mouseout', (e) => {
+                    if (e.pointerType && e.pointerType !== 'mouse') return;
+                    cleanupCardHover();
+                });
+                g.addEventListener('touchstart', (e) => {
                     tStart = Date.now();
+                    touchStartX = e.touches[0]?.clientX || 0;
+                    touchStartY = e.touches[0]?.clientY || 0;
                     lpTriggered = false;
                     lpTimer = setTimeout(() => {
                         lpTriggered = true;
                         if (navigator.vibrate) navigator.vibrate(50);
+                        cleanupCardHover();
                         import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(item)).catch(() => {});
                     }, 500);
+                    if (!document.body.classList.contains('disable-hover')) startCardHover(g, hoverInfo);
                 }, { passive: true });
-                g.addEventListener('touchmove', () => clearTimeout(lpTimer), { passive: true });
+                g.addEventListener('touchmove', (e) => {
+                    clearTimeout(lpTimer);
+                    if (e.touches[0]) {
+                        const dx = e.touches[0].clientX - touchStartX;
+                        const dy = e.touches[0].clientY - touchStartY;
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cleanupCardHover();
+                    }
+                }, { passive: true });
                 g.addEventListener('touchend', (e) => {
                     clearTimeout(lpTimer);
+                    cleanupCardHover();
                     if (!lpTriggered && Date.now() - tStart < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         smartOpen(item);
                     }
                 });
+                g.addEventListener('touchcancel', () => { clearTimeout(lpTimer); cleanupCardHover(); }, { passive: true });
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
+                    cleanupCardHover();
                     smartOpen(item);
                 });
             }
@@ -604,7 +780,6 @@ export async function updateWoodInterface() {
         subjectIndex++;
     }
 
-    // No results
     if (itemsAdded === 0 && query !== '') {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         noResultsGroup.setAttribute("class", "no-results-group");

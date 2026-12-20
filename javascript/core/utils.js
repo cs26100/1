@@ -208,11 +208,6 @@ let currentSvgZoom = 1;
 const MIN_SVG_ZOOM = 1;      // ✅ ممنوع الزوم أقل من 1 (مفيش فراغ أسود تحت)
 const MAX_SVG_ZOOM = 4;
 
-/**
- * - Ctrl + عجلة / Pinch على التاتش باد = زوم سلس حول المؤشر
- * - عجلة عادية / سحب إصبعين = تمرير (رأسي native عند الزوم، أفقي عند zoom=1)
- * - سحب بالماوس = Pan + auto-scroll عند الحواف (بدون الخروج عن المحتوى)
- */
 export function setupMouseWheelZoom() {
     const container = document.getElementById('scroll-container');
     const svg = document.getElementById('main-svg');
@@ -220,72 +215,66 @@ export function setupMouseWheelZoom() {
     if (container.dataset.zoomWired === '1') return;
     container.dataset.zoomWired = '1';
 
-    const scrollInstant = (left, top) => {
-        const prev = container.style.scrollBehavior;
-        container.style.scrollBehavior = 'auto';
-        if (left != null) container.scrollLeft = left;
-        if (top != null) container.scrollTop = top;
-        container.style.scrollBehavior = prev;
-    };
-
-    const updateOverflow = () => {
-        // ✅ رأسي يشتغل فقط عند zoom > 1
-        container.style.overflowY = currentSvgZoom > MIN_SVG_ZOOM + 0.001 ? 'auto' : 'hidden';
-        container.style.overflowX = 'auto';
-    };
-
-    const applyZoom = (newZoom, anchorClientX, anchorClientY) => {
-        const oldZoom = currentSvgZoom;
-        const clamped = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, newZoom));
-        if (Math.abs(clamped - oldZoom) < 0.0001) return;
-
-        const rect = container.getBoundingClientRect();
-        const px = anchorClientX != null ? anchorClientX - rect.left : container.clientWidth / 2;
-        const py = anchorClientY != null ? anchorClientY - rect.top : container.clientHeight / 2;
-
-        const contentX = container.scrollLeft + px;
-        const contentY = container.scrollTop + py;
-        const ratio = clamped / oldZoom;
-
-        currentSvgZoom = clamped;
+    const applyZoom = (newZoom, immediate = false) => {
+        currentSvgZoom = Math.max(0.5, Math.min(4, newZoom));
         const baseHeight = container.clientHeight || 2454;
-        svg.style.transition = 'none';
+        svg.style.transition = immediate ? 'none' : 'height 0.1s ease-out';
         svg.style.height = `${baseHeight * currentSvgZoom}px`;
-        updateOverflow();
-
-        // ✅ نحافظ على النقطة اللي تحت المؤشر بعد الزوم (بدون rAF عشان rapid wheel events)
-        const newLeft = contentX * ratio - px;
-        const newTop = currentSvgZoom > MIN_SVG_ZOOM ? contentY * ratio - py : 0;
-        scrollInstant(newLeft, newTop);
-        if (currentSvgZoom <= MIN_SVG_ZOOM + 0.001) scrollInstant(container.scrollLeft, 0);
     };
 
-    updateOverflow();
-
-    // ============ WHEEL / PINCH ============
+    // ==================== عجلة الماوس / التاتش باد ====================
     container.addEventListener('wheel', (e) => {
         let dy = e.deltaY, dx = e.deltaX;
         if (e.deltaMode === 1) { dy *= 16; dx *= 16; }
         else if (e.deltaMode === 2) { dy *= 100; dx *= 100; }
 
-        // 1) زوم: Ctrl + عجلة أو Pinch على التاتش باد
         if (e.ctrlKey) {
             e.preventDefault();
-            const factor = Math.exp(-dy * 0.0012);
-            applyZoom(currentSvgZoom * factor, e.clientX, e.clientY);
+            applyZoom(currentSvgZoom - dy * 0.0012, false);
             return;
         }
 
-        // 2) عند الزوم: سيب المتصفح يعمل تمرير native (رأسي + أفقي)
-        const hasVerticalOverflow = container.scrollHeight > container.clientHeight + 1;
-        if (hasVerticalOverflow) return;
-
-        // 3) في zoom=1: العجلة الرأسية = تمرير أفقي للخريطة
         if (Math.abs(dy) > Math.abs(dx)) {
             e.preventDefault();
-            scrollInstant(container.scrollLeft + dy, null);
+            container.scrollLeft += dy;
         }
     }, { passive: false });
+
+    // ==================== Pinch-to-Zoom باللمس (للموبايل/التطبيق) ====================
+    let pinchActive = false;
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1;
+
+    const getTouchDist = (touches) => {
+        const dx = touches[0].clientX - touches[1].clientX;
+        const dy = touches[0].clientY - touches[1].clientY;
+        return Math.hypot(dx, dy);
+    };
+
+    container.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 2) {
+            pinchActive = true;
+            pinchStartDist = getTouchDist(e.touches);
+            pinchStartZoom = currentSvgZoom;
+        }
+    }, { passive: true });
+
+    container.addEventListener('touchmove', (e) => {
+        if (!pinchActive || e.touches.length !== 2) return;
+        e.preventDefault();
+        const dist = getTouchDist(e.touches);
+        if (pinchStartDist > 0) {
+            const scale = dist / pinchStartDist;
+            applyZoom(pinchStartZoom * scale, true);
+        }
+    }, { passive: false });
+
+    const endPinch = (e) => {
+        if (!e.touches || e.touches.length < 2) pinchActive = false;
+    };
+    container.addEventListener('touchend', endPinch, { passive: true });
+    container.addEventListener('touchcancel', () => { pinchActive = false; }, { passive: true });
+}
 
     // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
     const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
