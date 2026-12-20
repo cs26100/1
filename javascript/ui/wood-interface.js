@@ -624,7 +624,7 @@ export async function updateWoodInterface() {
                     shell.frameRect.style.strokeWidth = '3';
                 } else if (isOnline) {
                     shell.frameRect.style.stroke = '#ff5555';
-                    shell.frameRect.style.strokeWidth = '5';
+                    shell.frameRect.style.strokeWidth = '10';
                     statusIcon = '🌐';
                 } else {
                     g.style.opacity = '0.4';
