@@ -650,13 +650,13 @@ export async function updateWoodInterface() {
                     shell.frameRect.style.strokeWidth = '3';
                 } else if (isOnline) {
                     shell.frameRect.style.stroke = '#ff5555';
-                    shell.frameRect.style.strokeWidth = '5';
+                    shell.frameRect.style.strokeWidth = '10';
                     statusIcon = '🌐';
                 } else {
                     g.style.opacity = '0.4';
                     shell.frameRect.style.stroke = 'rgba(255,255,255,0.25)';
                     shell.frameRect.style.strokeWidth = '2';
-                    statusIcon = '🔒';
+                    statusIcon = '❌️🌐';
                 }
 
                 const placeholderIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
