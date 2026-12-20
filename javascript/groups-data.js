@@ -15,7 +15,7 @@ maps: [
 {number: 2,image: 'image/F/02.webp',weeks: rng(12, 13),template: F_MAP2_TEMPLATE}
 ],
 14:{
-sat:[{cls:"m ",href:"./X.pdf"},"x",{cls:"m ",href:"./X.pdf"}],
+sat:[{cls:"m ",href:"./X.pdf"},"x",{cls:"m l",href:"./Bio/Lecture/12_Genetic code.pdf"}],
 },13:{
 tue:[{cls:"m s",href:"./X.pdf"},"x",{cls:"m s",href:"./X.pdf"},"x"],
 sun:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Business/Lecture/09_Leader ship and Decision Making.pdf"},"x"],
