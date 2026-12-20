@@ -256,7 +256,9 @@ export async function updateWoodInterface() {
                         isSubjectItem = true; mainSubject = subject; break;
                     }
                 }
-                if (isDir && !HIDDEN_FOLDERS.includes(name) && !name.startsWith('.')) {
+const lowerName = name.toLowerCase();
+const isHiddenFolder = HIDDEN_FOLDERS.some(h => h.toLowerCase() === lowerName) || name.startsWith('.');
+if (isDir && !isHiddenFolder) {
                     itemsMap.set(name, { name, type: 'dir', path: folderPrefix + name, isSubject: isSubjectItem, subject: mainSubject });
                 } else if (isValidFile && pathParts.length === 1) {
                     itemsMap.set(name, { name, type: 'file', path: item.path, isSubject: isSubjectItem, subject: mainSubject });
@@ -403,7 +405,7 @@ export async function updateWoodInterface() {
                     const fileArabic = autoTranslate(fileName);
                     return isInsideFolder && isValidFile && (normalizeArabic(fileName).includes(query) || normalizeArabic(fileArabic).includes(query));
                 }).length;
-                if (query !== "" && filteredCount === 0) shouldDisplay = false;
+if (filteredCount === 0) shouldDisplay = false;
             } else {
                 const arabicName = autoTranslate(cleanName);
                 if (query !== "" && !normalizeArabic(cleanName).includes(query) && !normalizeArabic(arabicName).includes(query)) shouldDisplay = false;

@@ -1,7 +1,7 @@
 // ============================================
 // pdf-viewer.js - معاينة PDF وفتحه بطرق متعددة
 // ============================================
-console.log('%c[pdf-viewer] v2 — image fallback', 'color:#0f0;font-weight:bold');
+console.log('%c[pdf-viewer] v2.1 — image fallback + pdfjs fallback', 'color:#0f0;font-weight:bold');
 
 import { NAV_STATE } from '../core/config.js';
 import { pushNavigationState, popNavigationState, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
@@ -11,27 +11,58 @@ import { isNativeApp, syncAndOpenFile } from '../features/sync-local.js';
 export let currentPreviewItem = null;
 
 const PDFJS_VERSION = '3.11.174';
-const PDFJS_BASE = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/`;
+const PDFJS_BASES = [
+    `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/`,
+    `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/`
+];
 const PDFJS_CMAPS = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/cmaps/`;
+const PDFJS_LOAD_TIMEOUT_MS = 8000;
 let pdfJsPromise = null;
 let currentLoadingTask = null;
 
-// ✅ helper: صور بيعرضها المتصفح (بدون HEIC)
 const isBrowserImage = (path) => /\.(png|jpe?g|webp|gif)$/i.test(path);
+
+function loadScriptWithTimeout(src, timeoutMs) {
+    return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.crossOrigin = 'anonymous';
+        let done = false;
+        const finish = (ok, err) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            if (ok) resolve();
+            else { script.remove(); reject(err || new Error('PDF.js غير محمل')); }
+        };
+        const timer = setTimeout(() => finish(false, new Error('PDF.js timeout')), timeoutMs);
+        script.onload = () => finish(true);
+        script.onerror = () => finish(false, new Error('PDF.js غير محمل'));
+        document.head.appendChild(script);
+    });
+}
 
 export function ensurePdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
     if (!pdfJsPromise) {
-        pdfJsPromise = new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = PDFJS_BASE + 'pdf.min.js';
-            script.crossOrigin = 'anonymous';
-            script.onload = () => {
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_BASE + 'pdf.worker.min.js';
-                resolve(window.pdfjsLib);
-            };
-            script.onerror = () => { pdfJsPromise = null; reject(new Error('PDF.js غير محمل')); };
-            document.head.appendChild(script);
+        pdfJsPromise = (async () => {
+            let lastErr = null;
+            for (const base of PDFJS_BASES) {
+                try {
+                    await loadScriptWithTimeout(base + 'pdf.min.js', PDFJS_LOAD_TIMEOUT_MS);
+                    if (window.pdfjsLib) {
+                        window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+                        return window.pdfjsLib;
+                    }
+                } catch (e) {
+                    lastErr = e;
+                    console.warn('⚠️ محاولة تحميل PDF.js فشلت من:', base, e.message);
+                }
+            }
+            throw lastErr || new Error('PDF.js غير محمل');
+        })().catch(err => {
+            pdfJsPromise = null;
+            throw err;
         });
     }
     return pdfJsPromise;
@@ -67,7 +98,8 @@ function loadImage(url) {
 const previewErrorMessage = (error) =>
     error && error.name === 'MissingPDFException' ? '❌ الملف غير موجود' : '❌ فشل التحميل';
 
-const isPdfPath = (path) => /\.pdf$/i.test(path);
+// ✅ يتحمل ?v=... و #... في الآخر
+const isPdfPath = (path) => /\.pdf(?:[?#].*)?$/i.test(String(path || '').trim());
 const NO_PREVIEW_TEXT = '📎 لا توجد معاينة لهذا النوع من الملفات';
 
 let previewToken = 0;
@@ -94,7 +126,12 @@ export async function showPDFPreview(item) {
     popup.style.display = 'flex';
 
     if (filenameEl) filenameEl.textContent = fileName.length > 30 ? fileName.substring(0, 27) + '...' : fileName;
-    if (loading) { loading.classList.remove('hidden'); loading.style.display = 'block'; loading.textContent = 'جاري تحضير المعاينة...'; }
+    // ✅ reset النص في كل مرة
+    if (loading) {
+        loading.classList.remove('hidden');
+        loading.style.display = 'block';
+        loading.textContent = 'جاري تحضير المعاينة...';
+    }
     canvas.style.display = 'none';
     const oldImg = popup.querySelector('img[alt^="معاينة"]');
     if (oldImg) oldImg.remove();
@@ -108,19 +145,18 @@ export async function showPDFPreview(item) {
     let pdf = null;
 
     try {
-let imgData = null;
+        let imgData = null;
 
-// حمّل الصورة الأصلية حتى تظهر كاملةً بجودتها الطبيعية.
-if (isBrowserImage(item.path)) {
-    const rawImg = await loadImage(url);
-    if (rawImg) imgData = url;
-}
+        if (isBrowserImage(item.path)) {
+            const rawImg = await loadImage(url);
+            if (rawImg) imgData = url;
+        }
 
-if (!imgData) {
-    const thumbUrl = getThumbUrl(item.path);
-    const thumbImg = thumbUrl ? await loadImage(thumbUrl) : null;
-    if (thumbImg) imgData = thumbImg.src;
-}
+        if (!imgData) {
+            const thumbUrl = getThumbUrl(item.path);
+            const thumbImg = thumbUrl ? await loadImage(thumbUrl) : null;
+            if (thumbImg) imgData = thumbImg.src;
+        }
 
         if (!imgData) {
             if (!isPdfPath(item.path)) {
@@ -145,10 +181,10 @@ if (!imgData) {
         const previewImg = document.createElement('img');
         previewImg.crossOrigin = 'anonymous';
         previewImg.src = imgData;
-previewImg.style.cssText =
-    'width:100%;height:100%;display:block;object-fit:contain;' +
-    'object-position:center;box-shadow:0 4px 8px rgba(0,0,0,0.2);' +
-    'border-radius:4px;background:#000;';
+        previewImg.style.cssText =
+            'width:100%;height:100%;display:block;object-fit:contain;' +
+            'object-position:center;box-shadow:0 4px 8px rgba(0,0,0,0.2);' +
+            'border-radius:4px;background:#000;';
         previewImg.alt = `معاينة ${fileName}`;
         canvas.parentNode.appendChild(previewImg);
 
@@ -158,7 +194,7 @@ previewImg.style.cssText =
         if (token !== previewToken) return;
         if (error && /destroyed|cancell?ed/i.test(String(error.message || error.name))) return;
         console.error('❌ خطأ في المعاينة:', error);
-        if (loading) loading.textContent = error && error.name === 'MissingPDFException' ? '❌ الملف غير موجود' : '❌ فشل تحميل المعاينة';
+        if (loading) loading.textContent = previewErrorMessage(error);
         const errorMsg = document.createElement('div');
         errorMsg.className = 'preview-error-msg';
         errorMsg.style.cssText = 'color:#ff4d4d;padding:20px;text-align:center;';
@@ -205,7 +241,12 @@ export function showOpenOptions(item) {
     popup.style.display = 'flex';
 
     if (filenameEl) filenameEl.textContent = fileName.length > 40 ? fileName.substring(0, 37) + '...' : fileName;
-    if (loading) { loading.classList.remove('hidden'); loading.style.display = 'block'; }
+    // ✅ reset نص التحميل في كل مرة (ده كان سبب ظهور "لا توجد معاينة" القديمة)
+    if (loading) {
+        loading.classList.remove('hidden');
+        loading.style.display = 'block';
+        loading.textContent = '⏳ جاري التحميل...';
+    }
     if (canvas) canvas.style.display = 'none';
 
     if (canvas) {
@@ -225,7 +266,6 @@ export function showOpenOptions(item) {
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
                     ctx.drawImage(thumbImg, 0, 0);
                 } else if (isBrowserImage(item.path)) {
-                    // ✅ صورة من غير thumbnail → حمّل الـ raw image
                     const rawImg = await loadImage(url);
                     if (!rawImg) { if (loading) loading.textContent = NO_PREVIEW_TEXT; return; }
                     if (token !== methodToken) return;
@@ -352,14 +392,14 @@ export function initPDFViewer() {
         e.stopPropagation();
         if (currentPreviewItem) {
             const item = currentPreviewItem;
-closePDFPreview();
-if (isNativeApp()) {
-    openOnDevice(item);
-} else if (isBrowserImage(item.path)) {
-    openWithBrowser(item);
-} else {
-    setTimeout(() => showOpenOptions(item), 50);
-}
+            closePDFPreview();
+            if (isNativeApp()) {
+                openOnDevice(item);
+            } else if (isBrowserImage(item.path)) {
+                openWithBrowser(item);
+            } else {
+                setTimeout(() => showOpenOptions(item), 50);
+            }
         }
     });
     if (previewPopup) previewPopup.addEventListener('click', (e) => { if (e.target === previewPopup) closePDFPreview(); });

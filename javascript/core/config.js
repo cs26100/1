@@ -16,7 +16,6 @@ export const apkDownloadUrl = (tag) => {
     return `https://github.com/${GITHUB_USER}/${REPO_NAME}/releases/download/${tag}/${encodeURIComponent(APP_TITLE + '-' + v + '.apk')}`;
 };
 
-// ═══════════════ getMapForWeek — الدالة الأساسية ═══════════════
 export function getMapForWeek(group, week) {
     if (!group || !Array.isArray(group.maps) || group.maps.length === 0) return null;
 
@@ -36,9 +35,14 @@ export function getMapForWeek(group, week) {
     return null;
 }
 
-// ═══════════════ باقي الإعدادات ═══════════════
 export const THUMBS_DIR = 'thumbs';
-export const HIDDEN_FOLDERS = ['image', 'groups', 'javascript', THUMBS_DIR, 'android', 'ios', 'www', 'node_modules', 'scripts'];
+
+// ✅ أضفنا workflows / .github / github
+export const HIDDEN_FOLDERS = [
+    'image', 'groups', 'javascript', THUMBS_DIR,
+    'android', 'ios', 'www', 'node_modules', 'scripts',
+    'workflows', '.github', 'github'
+];
 
 export const SUBJECT_FOLDERS = [
     'Lecture', 'Section', 'Book', 'Question', 'Video', 'Photo', 'Assignment', 'Answer', 'Whiteboard', 'Media'
@@ -60,5 +64,4 @@ export const NAV_STATE = {
 export const FORMSPREE_URL = "https://formspree.io/f/xgakpwdj";
 export const TAP_THRESHOLD_MS = 300;
 
-// ✅ يرجّع false لو فيه أي input يقدر يعمل hover (ماوس/قلم) — حتى لو الجهاز touch
 export const isTouchDevice = !window.matchMedia('(any-hover: hover)').matches;
