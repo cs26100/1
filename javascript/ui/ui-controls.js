@@ -166,7 +166,13 @@ export function setupBackButtonInSVG(getCurrentFolder, setCurrentFolder, updateW
     }
 }
 
+// ============================================
+// ✅ زر فحص النت (الركن 0:0)
+// ============================================
 let netButtonWired = false;
+
+// حالات الزر — الأيقونة + النص (السطرين الأولانيين)
+// 🔄 و 👆 موجودين كـ <tspan> جوه #net-check-hint في index.html ومش بنلمسهم هنا
 const NET_STATES = {
     online:   { icon: '🌐',    label: 'ON'  },
     offline:  { icon: '❌️🌐',  label: 'OFF' },
@@ -199,48 +205,6 @@ export function setupNetCheckButton() {
             rect.style.fill = '#b71c1c';
             rect.style.stroke = '#ff8a80';
             rect.style.strokeWidth = '2';
-        }
-    };
-
-    applyState(isOnlineNow() ? 'online' : 'offline');
-    onNetworkChange((online) => applyState(online ? 'online' : 'offline'));
-
-    if (netButtonWired) return;
-    netButtonWired = true;
-
-    btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        applyState('checking');
-        const ok = await verifyOnline({ force: true });
-        applyState(ok ? 'online' : 'offline');
-    });
-}
-
-    const applyState = (state) => {
-        if (state === 'checking') {
-            rect.style.fill = '#ff9800';
-            rect.style.stroke = '#ffffff';
-            rect.style.strokeWidth = '2';
-            if (icon) icon.textContent = '⏳';
-            label.textContent = 'جاري الفحص';
-            label.style.fill = '#ffffff';
-            if (hint) hint.textContent = 'انتظر...';
-        } else if (state === 'online') {
-            rect.style.fill = '#1b5e20';
-            rect.style.stroke = '#a5d6a7';
-            rect.style.strokeWidth = '2';
-            if (icon) icon.textContent = '🌐';
-            label.textContent = 'ON';
-            label.style.fill = '#ffffff';
-            if (hint) hint.textContent = '👆🔄';
-        } else {
-            rect.style.fill = '#b71c1c';
-            rect.style.stroke = '#ff8a80';
-            rect.style.strokeWidth = '2';
-            if (icon) icon.textContent = '❌️🌐';
-            label.textContent = 'OFF';
-            label.style.fill = '#ffffff';
-            if (hint) hint.textContent = '👆🔄';
         }
     };
 
