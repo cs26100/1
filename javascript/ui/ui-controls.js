@@ -193,7 +193,7 @@ export function setupNetCheckButton() {
             if (icon) icon.textContent = '🌐';
             label.textContent = 'ON';
             label.style.fill = '#ffffff';
-            if (hint) hint.textContent = 'اضغط للفحص';
+            if (hint) hint.textContent = '👆🔄';
         } else {
             rect.style.fill = '#b71c1c';
             rect.style.stroke = '#ff8a80';
@@ -201,7 +201,7 @@ export function setupNetCheckButton() {
             if (icon) icon.textContent = '❌️🌐';
             label.textContent = 'OFF';
             label.style.fill = '#ffffff';
-            if (hint) hint.textContent = 'اضغط للفحص';
+            if (hint) hint.textContent = '👆🔄';
         }
     };
 
