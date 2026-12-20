@@ -14,7 +14,9 @@ maps: [
 {number: 1,image: 'image/F/01.webp',weeks: rng(1,11),template: F_MAP1_TEMPLATE},
 {number: 2,image: 'image/F/02.webp',weeks: rng(12, 13),template: F_MAP2_TEMPLATE}
 ],
-13:{
+14:{
+sat:[{cls:"m ",href:"./X.pdf"},"x","x"],
+},13:{
 tue:[{cls:"m s",href:"./X.pdf"},"x",{cls:"m s",href:"./X.pdf"},"x"],
 sun:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Business/Lecture/09_Leader ship and Decision Making.pdf"},"x"],
 sat:[{cls:"m ",href:"./X.pdf"},"x","x"],
