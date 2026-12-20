@@ -1,8 +1,12 @@
 // ====================================
-// utils.js - دوال مساعدة عامة (النسخة النهائية الشاملة)
+// utils.js - دوال مساعدة عامة
 // ====================================
 import { translationMap, RAW_CONTENT_BASE, THUMBS_DIR, SUBJECT_FOLDERS } from './config.js';
 import { thumbIndex, globalFileTree } from './state.js';
+
+// ------------------------------
+// 1. HEX ID
+// ------------------------------
 export function getStaticHexId() {
     try {
         const urlHex = new URLSearchParams(location.search).get('hex');
@@ -10,7 +14,6 @@ export function getStaticHexId() {
             if (!localStorage.getItem('static_hex_id')) {
                 localStorage.setItem('static_hex_id', urlHex.toUpperCase());
             }
-            // نشيل الـ param من الـ URL (من غير reload)
             const u = new URL(location.href);
             u.searchParams.delete('hex');
             history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
@@ -144,9 +147,7 @@ export function getGroupImage(element) {
 // ------------------------------
 export function getDisplayName() {
     const realName = localStorage.getItem('user_real_name');
-    if (realName && realName.trim()) {
-        return realName.trim();
-    }
+    if (realName && realName.trim()) return realName.trim();
     return getStaticHexId();
 }
 
@@ -167,15 +168,7 @@ export function getDeviceId() {
 }
 
 // ------------------------------
-// 6. التحقق من مجلد المادة
-// ------------------------------
-export function isSubjectFolder(folderName) {
-    const lowerName = folderName.toLowerCase();
-    return SUBJECT_FOLDERS.some(subject => lowerName.includes(subject));
-}
-
-// ------------------------------
-// 7. لف النص داخل SVG
+// 6. لف النص داخل SVG
 // ------------------------------
 export function wrapText(el, maxW) {
     const txt = el.getAttribute('data-original-text');
@@ -209,17 +202,16 @@ export function wrapText(el, maxW) {
 }
 
 // ------------------------------
-// 8. إدارة أخطاء الملفات (shownErrors)
-// ------------------------------
-const _shownErrors = new Set();
-export const addShownError = (url) => _shownErrors.add(url);
-export const hasShownError = (url) => _shownErrors.has(url);
-
-// ------------------------------
-// 9. التحكم في الزوم (Zoom)
+// 7. التحكم في الزوم (Zoom)
 // ------------------------------
 let currentSvgZoom = 1;
 
+/**
+ * ✅ زوم الخريطة:
+ *  - Ctrl + عجلة / Pinch على التاتش باد = زوم سلس
+ *  - عجلة عادية / سحب إصبعين على التاتش باد = تمرير أفقي للخريطة
+ *  - الأساس = ارتفاع الحاوية (يطابق CSS height: 100%) مش رقم ثابت
+ */
 export function setupMouseWheelZoom() {
     const container = document.getElementById('scroll-container');
     const svg = document.getElementById('main-svg');
@@ -235,21 +227,26 @@ export function setupMouseWheelZoom() {
     };
 
     container.addEventListener('wheel', (e) => {
-        let dy = e.deltaY;
-        let dx = e.deltaX;
-        if (e.deltaMode === 1) { dy *= 16; dx *= 16; }    
-        else if (e.deltaMode === 2) { dy *= 100; dx *= 100; } 
+        let dy = e.deltaY, dx = e.deltaX;
+        if (e.deltaMode === 1) { dy *= 16; dx *= 16; }
+        else if (e.deltaMode === 2) { dy *= 100; dx *= 100; }
+
+        // 1) زوم: Ctrl + عجلة أو Pinch (الاتنين بيوصلوا كـ wheel مع ctrlKey)
         if (e.ctrlKey) {
             e.preventDefault();
-                applyZoom(currentSvgZoom - dy * 0.001);
+            applyZoom(currentSvgZoom - dy * 0.0012);
             return;
         }
+
+        // 2) تمرير: عجلة عادية (رأسية) → أفقي على الخريطة
         if (Math.abs(dy) > Math.abs(dx)) {
             e.preventDefault();
             container.scrollLeft += dy;
         }
+        // أفقي (dx غالب) → سيب المتصفح يعمل scroll طبيعي
     }, { passive: false });
 }
+
 export function resetSvgZoom() {
     currentSvgZoom = 1;
     const svg = document.getElementById('main-svg');
@@ -259,11 +256,13 @@ export function resetSvgZoom() {
     }
 }
 
+// ------------------------------
+// 8. التحكم في زوم المتصفح (Viewport)
+// ------------------------------
 const VIEWPORT_ZOOMABLE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes';
 const VIEWPORT_NUDGE = 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.01, user-scalable=yes';
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
 const LOCK_MIN_MS = 60;
-const ZOOMED_MIN_SCALE = 1.01;
 const RETURN_DEBOUNCE_MS = 250;
 
 let zoomLockedAt = 0;
@@ -281,11 +280,6 @@ export function unlockBrowserZoom() {
     if (viewport && viewport.content !== VIEWPORT_ZOOMABLE) viewport.content = VIEWPORT_ZOOMABLE;
 }
 
-export function isPageZoomed() {
-    const vv = window.visualViewport;
-    return !vv || typeof vv.scale !== 'number' || vv.scale > ZOOMED_MIN_SCALE;
-}
-
 export function resetBrowserZoom() {
     const viewport = viewportMeta();
     if (!viewport) return;
@@ -296,37 +290,6 @@ export function resetBrowserZoom() {
     clearTimeout(zoomUnlockTimer);
     requestAnimationFrame(unlockBrowserZoom);
     zoomUnlockTimer = setTimeout(unlockBrowserZoom, 120);
-}
-
-function waitFrames(frames, maxMs) {
-    return new Promise((resolve) => {
-        let left = frames;
-        let timer = null;
-        const finish = () => { clearTimeout(timer); resolve(); };
-        timer = setTimeout(finish, maxMs);
-        const step = () => { if (--left <= 0) finish(); else requestAnimationFrame(step); };
-        requestAnimationFrame(step);
-    });
-}
-
-export async function resetBrowserZoomForOpen() {
-    const viewport = viewportMeta();
-    if (!viewport || !isPageZoomed()) return false;
-    try {
-        for (let attempt = 0; attempt < 2; attempt++) {
-            clearTimeout(zoomUnlockTimer);
-            clearTimeout(zoomNudgeTimer);
-            viewport.content = VIEWPORT_LOCKED;
-            zoomLockedAt = performance.now();
-            await waitFrames(2, 100);
-            unlockBrowserZoom();
-            await waitFrames(2, 100);
-            if (!isPageZoomed()) break;
-        }
-    } finally {
-        unlockBrowserZoom();
-    }
-    return true;
 }
 
 function unlockIfStuck() {
@@ -361,6 +324,9 @@ window.addEventListener('focus', restoreZoomAfterReturn);
 window.addEventListener('pageshow', (e) => { if (e.persisted) restoreZoomAfterReturn(); });
 window.addEventListener('touchstart', unlockIfStuck, { capture: true, passive: true });
 
+// ------------------------------
+// 9. isShown
+// ------------------------------
 export function isShown(el) {
     if (!el) return false;
     const cs = getComputedStyle(el);
@@ -382,12 +348,13 @@ export function getThumbUrl(path) {
 export function rawFileUrl(path) {
     const clean = String(path || '').trim();
     if (/^https?:\/\//i.test(clean)) return clean;
-    
+
     const url = RAW_CONTENT_BASE + clean.replace(/^(\.?\/)+/, '').split('/').map(encodeURIComponent).join('/');
     const entry = globalFileTree.find(e => e.type === 'blob' && e.path === clean);
     const sha = entry ? entry.sha : null;
     return sha ? `${url}?v=${sha.slice(0, 8)}` : url;
 }
+
 // ------------------------------
 // 11. مسح الكاش — مع fallback قوي
 // ------------------------------
@@ -408,7 +375,6 @@ export async function clearAppCaches(timeoutMs = 4000) {
     const registration = await navigator.serviceWorker.getRegistration();
     const worker = registration && (registration.active || registration.waiting || registration.installing);
 
-    // لا يوجد worker → امسح مباشرة + ألغِ أي registration ميت
     if (!worker) {
         await hardClearCaches();
         if (registration) {
@@ -417,7 +383,6 @@ export async function clearAppCaches(timeoutMs = 4000) {
         return true;
     }
 
-    // جرّب SW، وإذا ما ردّش → hard fallback
     const swOk = await new Promise(resolve => {
         const finish = ok => {
             clearTimeout(timer);
@@ -446,7 +411,6 @@ export async function clearAppCaches(timeoutMs = 4000) {
     return swOk;
 }
 
-// إعادة تعيين قوية (آخر حل): بتحفظ HEX قبل المسح
 export async function hardResetApp() {
     const savedHex = (() => {
         try { return localStorage.getItem('static_hex_id'); } catch (e) { return null; }

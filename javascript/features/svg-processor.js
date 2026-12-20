@@ -2,13 +2,20 @@
 // svg-processor.js
 // ============================================
 
-import { RAW_CONTENT_BASE, isTouchDevice, TAP_THRESHOLD_MS } from '../core/config.js';
+import { RAW_CONTENT_BASE, TAP_THRESHOLD_MS } from '../core/config.js';
 import { getCumulativeTranslate, getGroupImage, wrapText } from '../core/utils.js';
 import { smartOpen } from '../ui/pdf-viewer.js';
 
 // آخر مرة اتفتح فيها ملف (لمنع الفتح المزدوج touchend + click)
 let lastOpenAt = 0;
 const OPEN_DEBOUNCE_MS = 700;
+
+// ✅ للتفرقة بين hover بماوس وتلامس فعلي على الشاشة
+// (بعض المتصفحات بتولّد mouseover وهمي بعد اللمس)
+let lastTouchAt = 0;
+if (typeof document !== 'undefined') {
+    document.addEventListener('touchstart', () => { lastTouchAt = Date.now(); }, { passive: true, capture: true });
+}
 
 // حالة التكبير الحالية
 export let activeState = {
@@ -59,7 +66,6 @@ export function startHover() {
     const absY = (parseFloat(rect.getAttribute('y')) || 0) + cum.y;
     const centerX = absX + rW / 2;
 
-    // ✅ التوازن بين المستطيل المكبّر والنص
     const scaleFactor = 1.45;
     const scaledW = rW * scaleFactor;
     const scaledH = rH * scaleFactor;
@@ -107,7 +113,7 @@ export function startHover() {
         activeState.zoomPart = zPart;
     }
 
-    // ── النص المكبّر (8x زي ما هو) ──
+    // ── النص المكبّر (8x) ──
     let bText = rect.parentNode.querySelector(`.rect-label[data-original-for='${rect.dataset.href}']`);
     if (bText) {
         bText.style.opacity = '0';
@@ -125,45 +131,33 @@ export function startHover() {
         zText.style.fontWeight = 'bold';
         zText.style.pointerEvents = 'none';
         zText.style.fontFamily = "'Segoe UI', Tahoma, sans-serif";
-        // ✅ 8x زي ما هو - مش هيتم تغييره
         zText.style.fontSize = (parseFloat(bText.style.fontSize || 10) * 8) + 'px';
 
         mainSvg.appendChild(zText);
         const bbox = zText.getBBox();
 
-        // ══════════════════════════════════════════════════════
-        // ✅ الإطار الجديد: متناسب مع النص 8x + المستطيل المكبّر
-        // ══════════════════════════════════════════════════════
+        const paddingX = Math.max(bbox.width * 0.20, 60);
+        const paddingY = Math.max(bbox.height * 0.35, 30);
 
-        // padding يتحرك مع حجم النص (8x = محتاج padding كبير)
-        const paddingX = Math.max(bbox.width * 0.20, 60);   // 20% من عرض النص أو 60px (الأكبر)
-        const paddingY = Math.max(bbox.height * 0.35, 30);  // 35% من ارتفاع النص أو 30px (الأكبر)
-
-        // عرض الإطار = (عرض النص + padding) أو (عرض المستطيل المكبّر + هامش) - الأكبر
         const zBgW = Math.max(
             bbox.width + paddingX * 2,
-            scaledW + 40   // 40px هامش جانبي على الأقل
+            scaledW + 40
         );
-
-        // ارتفاع الإطار = ارتفاع النص + padding
         const zBgH = bbox.height + paddingY * 2;
-
-        // موضع الإطار: متمركز أفقياً، فوق المستطيل المكبّر بفاصل واضح
         const zBgX = centerX - zBgW / 2;
-        const zBgY = hoveredY - zBgH - 20;   // 20px فاصل بين الإطار والمستطيل
+        const zBgY = hoveredY - zBgH - 20;
 
         const zBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         zBg.setAttribute('x', zBgX);
         zBg.setAttribute('y', zBgY);
         zBg.setAttribute('width', zBgW);
         zBg.setAttribute('height', zBgH);
-        zBg.setAttribute('rx', '15');                       // زوايا ناعمة
+        zBg.setAttribute('rx', '15');
         zBg.style.fill = 'rgba(0,0,0,0.94)';
         zBg.style.pointerEvents = 'none';
 
         mainSvg.insertBefore(zBg, zText);
 
-        // النص في منتصف الإطار بالظبط
         zText.setAttribute('x', centerX);
         zText.setAttribute('y', zBgY + zBgH / 2);
 
@@ -192,12 +186,12 @@ export function processRect(r) {
     if (r.classList.contains('w')) r.setAttribute('width', '113.5');
     if (r.classList.contains('hw')) r.setAttribute('width', '56.75');
 
-let href = (r.getAttribute('data-href') || '').trim();
-if (href && href !== '#' && !href.startsWith('http')) {
-    href = href.replace(/^(\.?\/)+/, '');   // ⬅️ يشيل ./ و / من الأول
-    href = `${RAW_CONTENT_BASE}${href}`;
-    r.setAttribute('data-href', href);
-}
+    let href = (r.getAttribute('data-href') || '').trim();
+    if (href && href !== '#' && !href.startsWith('http')) {
+        href = href.replace(/^(\.?\/)+/, '');
+        href = `${RAW_CONTENT_BASE}${href}`;
+        r.setAttribute('data-href', href);
+    }
 
     const dataFull = r.getAttribute('data-full-text');
     const fileName = href !== '#' ? href.split('/').pop().split('#')[0].split('.').slice(0, -1).join('.') : '';
@@ -236,14 +230,22 @@ if (href && href !== '#' && !href.startsWith('http')) {
         r.parentNode.insertBefore(bg, txt);
     }
 
-    if (!isTouchDevice) {
-        r.addEventListener('mouseover', startHover);
-        r.addEventListener('mouseout', cleanupHover);
-    }
+    // ✅ الهافر دايماً (مع فلتر pointerType + lastTouchAt) — يشتغل على:
+    //    - ديسكتوب بماوس
+    //    - تابلت بماوس
+    //    - موبايل (فقط لو ماوس Bluetooth متوصل)
+    //    وما بيشتغلش على اللمس الوهمي بعد touchstart
+    r.addEventListener('mouseover', (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        if (Date.now() - lastTouchAt < 500) return;
+        startHover.call(r);
+    });
+    r.addEventListener('mouseout', (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        cleanupHover();
+    });
 
-    // 🔒 منع فتح الملف مرتين: على الموبايل اللمسة الواحدة بتولّد touchend ثم click.
-    // ⚡ ومفيش HEAD request قبل الفتح (كان بيضيف رحلة شبكة كاملة لكل ضغطة) — لو الملف مش موجود
-    //    رسالة "غير موجود" بتظهر في نافذة المعاينة نفسها.
+    // 🔒 منع فتح الملف مرتين
     const openFile = () => {
         if (!href || href === '#') return;
         const now = Date.now();
@@ -257,7 +259,6 @@ if (href && href !== '#' && !href.startsWith('http')) {
     const scrollContainer = document.getElementById('scroll-container');
     if (scrollContainer) {
         r.addEventListener('touchstart', function (e) {
-            // 🆕 فحص سويتش الـ Hover (المصدر الوحيد: body.disable-hover)
             if (document.body.classList.contains('disable-hover')) return;
             activeState.touchStartTime = Date.now();
             activeState.initialScrollLeft = scrollContainer.scrollLeft;

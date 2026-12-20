@@ -11,9 +11,6 @@
   opacity: 1 !important;
   visibility: visible !important;
 }
-:root {
-  color-scheme: dark !important;
-}
 
 #main-svg, .m, rect, text {
   forced-color-adjust: none !important;
@@ -536,17 +533,6 @@ html, body {
 *, *::before, *::after {
   box-sizing: border-box !important;
   -webkit-tap-highlight-color: transparent;
-}
-
-:root {
-  color-scheme: only light !important;
-  --color-q: red;
-  --color-v: blue;
-  --color-i: white;
-  --color-a: purple;
-  --color-s: green;
-  --color-l: yellow;
-  --color-is: #c8ff8e;
 }
 
 html, body {

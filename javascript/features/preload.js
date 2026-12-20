@@ -4,8 +4,9 @@
 
 import { TREE_API_URL } from '../core/config.js';
 
-// ✅ تم تقليل المهلة القصوى للـ 50ms ليكون التخطي فورياً
-const STALL_TIMEOUT_MS = 50;
+// ✅ وقت كافي لعرض تقدّم حقيقي قبل ما نسيب المستخدم يكمل
+// (SW بيكمل التخزين في الخلفية بعد "جاهز")
+const STALL_TIMEOUT_MS = 1500;
 
 export function initPreload(onComplete) {
     const preloadScreen = document.getElementById('preload-screen');
@@ -41,7 +42,7 @@ export function initPreload(onComplete) {
         clearTimeout(stallTimer);
         updateProgress(1, 1);
         if (fileStatus) fileStatus.textContent = message;
-        if (continueBtn) continueBtn.style.display = 'flex'; // نستخدم flex عشان النص اللي جواه
+        if (continueBtn) continueBtn.style.display = 'flex';
 
         if (typeof onComplete === 'function') onComplete();
     }

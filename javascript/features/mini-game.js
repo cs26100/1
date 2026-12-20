@@ -7,7 +7,6 @@ import { renderLeaderboard, renderLiveLeaderboard, loadLiveLeaderboard, refreshP
 import { getPlayerName, getDeviceId } from '../core/utils.js';
 
 export function initializeMiniGame() {
-    // الحصول على عناصر اللعبة
     const gameContainer = document.getElementById('gameContainer');
     const runner = document.getElementById('runner');
     const heartsDisplay = document.getElementById('heartsDisplay');
@@ -21,15 +20,15 @@ export function initializeMiniGame() {
     const liveLeaderboardList = document.getElementById('liveLeaderboardList');
     const liveLeaderboardStatus = document.getElementById('liveLeaderboardStatus');
 
-    // إذا لم توجد العناصر الأساسية، لا نكمل
     if (!gameContainer || !runner) return;
 
-    // إعداد المسارات
     const lanes = [20, 50, 80];
 
-    // متغيرات حالة اللعبة
-    let runnerPosition = 0;      // -1, 0, 1
-    let hearts = 0;
+    // ✅ 3 قلوب في البداية → اللعبة أقل قسوة
+    const START_HEARTS = 3;
+
+    let runnerPosition = 0;
+    let hearts = START_HEARTS;
     let score = 0;
     let gameActive = true;
     let fallSpeed = 1.5;
@@ -39,10 +38,11 @@ export function initializeMiniGame() {
     let spawnInterval = 1800;
     let spawnerIntervalId = null;
 
-    const deviceId = getDeviceId();   // (كانت بتقرا مفاتيح مش موجودة فكل النتايج كانت بتتبعت باسم 'زائر')
+    const deviceId = getDeviceId();
 
-    // تحديث الرقم القياسي في الواجهة
     refreshPersonalRecordUI('personalRecordValue');
+    if (heartsDisplay) heartsDisplay.textContent = hearts;
+    if (scoreDisplay) scoreDisplay.textContent = score;
 
     // ===== دوال الحركة =====
     function moveRunner(direction) {
@@ -55,10 +55,12 @@ export function initializeMiniGame() {
     leftBtn?.addEventListener('click', () => moveRunner(1));
     rightBtn?.addEventListener('click', () => moveRunner(-1));
 
-    document.addEventListener('keydown', (e) => {
+    // ✅ keydown listener مربوط بمرجع عشان نقدر نشيله لو احتجنا
+    const onKeyDown = (e) => {
         if (e.key === 'ArrowLeft' || e.key === 'a') moveRunner(-1);
         if (e.key === 'ArrowRight' || e.key === 'd') moveRunner(1);
-    });
+    };
+    document.addEventListener('keydown', onKeyDown);
 
     // ===== دوال spawning =====
     function spawnWave() {
@@ -125,7 +127,6 @@ export function initializeMiniGame() {
 
             const containerHeight = gameContainer.offsetHeight;
 
-            // التصادم مع العداء
             if (itemData.y > containerHeight - 100 && itemData.y < containerHeight - 40) {
                 const playerLane = runnerPosition + 1;
                 if (itemData.lane === playerLane) {
@@ -147,7 +148,6 @@ export function initializeMiniGame() {
                 }
             }
 
-            // خروج العنصر من الشاشة (أسفل)
             if (itemData.y > containerHeight) {
                 score++;
                 scoreDisplay.textContent = score;
@@ -210,7 +210,7 @@ export function initializeMiniGame() {
         activeItems.forEach(item => item.element.remove());
         activeItems = [];
 
-        hearts = 0;
+        hearts = START_HEARTS;
         score = 0;
         runnerPosition = 0;
         fallSpeed = 1.5;
@@ -253,15 +253,19 @@ export function initializeMiniGame() {
     startSpawning();
     requestAnimationFrame(updateGame);
 
-    // تحديث القائمة الحية أول مرة
     if (liveLeaderboardList) {
         loadLiveLeaderboard(liveLeaderboardList, deviceId, liveLeaderboardStatus);
     }
 
-    // تحديث دوري للقائمة الحية كل 30 ثانية (عند عدم النشاط)
     setInterval(() => {
         if (!gameActive && liveLeaderboardList) {
             loadLiveLeaderboard(liveLeaderboardList, deviceId, liveLeaderboardStatus);
         }
     }, 30000);
+
+    // ✅ إرجاع دالة cleanup (لو احتجت تستدعيها)
+    return () => {
+        if (spawnerIntervalId) clearInterval(spawnerIntervalId);
+        document.removeEventListener('keydown', onKeyDown);
+    };
 }
