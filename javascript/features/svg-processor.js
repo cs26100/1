@@ -10,8 +10,7 @@ import { smartOpen } from '../ui/pdf-viewer.js';
 let lastOpenAt = 0;
 const OPEN_DEBOUNCE_MS = 700;
 
-// ✅ للتفرقة بين hover بماوس وتلامس فعلي على الشاشة
-// (بعض المتصفحات بتولّد mouseover وهمي بعد اللمس)
+// ✅ منع الـ hover الوهمي بعد اللمس (تابلت بماوس / موبايل)
 let lastTouchAt = 0;
 if (typeof document !== 'undefined') {
     document.addEventListener('touchstart', () => { lastTouchAt = Date.now(); }, { passive: true, capture: true });
@@ -123,7 +122,7 @@ export function startHover() {
         activeState.baseBg = bBg;
 
         const zText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        zText.textContent = rect.getAttribute('data-full-text') || bText.getAttribute('data-original-text') || "";
+        zText.textContent = rect.getAttribute('data-full-text') || bText.getAttribute('data-original-text') || '';
         zText.setAttribute('x', centerX);
         zText.setAttribute('text-anchor', 'middle');
         zText.style.dominantBaseline = 'central';
@@ -139,10 +138,7 @@ export function startHover() {
         const paddingX = Math.max(bbox.width * 0.20, 60);
         const paddingY = Math.max(bbox.height * 0.35, 30);
 
-        const zBgW = Math.max(
-            bbox.width + paddingX * 2,
-            scaledW + 40
-        );
+        const zBgW = Math.max(bbox.width + paddingX * 2, scaledW + 40);
         const zBgH = bbox.height + paddingY * 2;
         const zBgX = centerX - zBgW / 2;
         const zBgY = hoveredY - zBgH - 20;
@@ -230,11 +226,7 @@ export function processRect(r) {
         r.parentNode.insertBefore(bg, txt);
     }
 
-    // ✅ الهافر دايماً (مع فلتر pointerType + lastTouchAt) — يشتغل على:
-    //    - ديسكتوب بماوس
-    //    - تابلت بماوس
-    //    - موبايل (فقط لو ماوس Bluetooth متوصل)
-    //    وما بيشتغلش على اللمس الوهمي بعد touchstart
+    // ✅ الهافر دايماً (مع فلتر pointerType + lastTouchAt)
     r.addEventListener('mouseover', (e) => {
         if (e.pointerType && e.pointerType !== 'mouse') return;
         if (Date.now() - lastTouchAt < 500) return;
@@ -245,7 +237,7 @@ export function processRect(r) {
         cleanupHover();
     });
 
-    // 🔒 منع فتح الملف مرتين
+    // 🔒 منع فتح الملف مرتين + منع الفتح بعد السحب/Pinch
     const openFile = () => {
         if (!href || href === '#') return;
         const now = Date.now();
@@ -256,45 +248,48 @@ export function processRect(r) {
 
     r.onclick = openFile;
 
-const scrollContainer = document.getElementById('scroll-container');
-if (scrollContainer) {
-    let rectTouchStartX = 0, rectTouchStartY = 0, rectTouchMoved = false;
-    let rectTouchStartTime = 0, rectInitialScrollLeft = 0;
+    const scrollContainer = document.getElementById('scroll-container');
+    if (scrollContainer) {
+        let rectTouchStartX = 0, rectTouchStartY = 0, rectTouchMoved = false;
+        let rectTouchStartTime = 0, rectInitialScrollLeft = 0;
 
-    r.addEventListener('touchstart', function (e) {
-        if (e.touches.length > 1) { rectTouchMoved = true; cleanupHover(); return; }
-        const t = e.touches[0];
-        rectTouchStartTime = Date.now();
-        rectInitialScrollLeft = scrollContainer.scrollLeft;
-        rectTouchStartX = t?.clientX || 0;
-        rectTouchStartY = t?.clientY || 0;
-        rectTouchMoved = false;
-        if (!document.body.classList.contains('disable-hover')) startHover.call(this);
-    }, { passive: true });
+        r.addEventListener('touchstart', function (e) {
+            if (e.touches.length > 1) { rectTouchMoved = true; cleanupHover(); return; }
+            const t = e.touches[0];
+            rectTouchStartTime = Date.now();
+            rectInitialScrollLeft = scrollContainer.scrollLeft;
+            rectTouchStartX = t?.clientX || 0;
+            rectTouchStartY = t?.clientY || 0;
+            rectTouchMoved = false;
+            if (!document.body.classList.contains('disable-hover')) startHover.call(this);
+        }, { passive: true });
 
-    r.addEventListener('touchmove', function (e) {
-        if (e.touches.length > 1) { rectTouchMoved = true; cleanupHover(); return; }
-        const t = e.touches[0];
-        if (!t) return;
-        const dx = t.clientX - rectTouchStartX;
-        const dy = t.clientY - rectTouchStartY;
-        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
-            rectTouchMoved = true;
+        r.addEventListener('touchmove', function (e) {
+            if (e.touches.length > 1) { rectTouchMoved = true; cleanupHover(); return; }
+            const t = e.touches[0];
+            if (!t) return;
+            const dx = t.clientX - rectTouchStartX;
+            const dy = t.clientY - rectTouchStartY;
+            if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                rectTouchMoved = true;
+                cleanupHover();
+            }
+        }, { passive: true });
+
+        r.addEventListener('touchend', function (e) {
+            if (e.touches.length > 0) return; // لسه فيه صباع تاني (Pinch)
+            if (!rectTouchMoved &&
+                Math.abs(scrollContainer.scrollLeft - rectInitialScrollLeft) < 10 &&
+                (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
+                openFile();
+            }
             cleanupHover();
-        }
-    }, { passive: true });
+        });
 
-    r.addEventListener('touchend', function (e) {
-        if (e.touches.length > 0) return; // لسه فيه صباع تاني (Pinch)
-        if (!rectTouchMoved &&
-            Math.abs(scrollContainer.scrollLeft - rectInitialScrollLeft) < 10 &&
-            (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
-            openFile();
-        }
-        cleanupHover();
-    });
+        r.addEventListener('touchcancel', cleanupHover, { passive: true });
+    }
 
-    r.addEventListener('touchcancel', cleanupHover, { passive: true });
+    r.setAttribute('data-processed', 'true');
 }
 
 // ---------- مسح جميع المستطيلات ومعالجتها ----------
