@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // =====================================
-console.log('%c[wood-interface] v15 — all files as preview cards', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v16 — all files as preview cards + old state visuals', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
@@ -246,23 +246,23 @@ export async function updateWoodInterface() {
             const relativePath = item.path.substring(folderPrefix.length);
             const pathParts = relativePath.split('/');
             const name = pathParts[0];
-if (!itemsMap.has(name)) {
-    const isDir = pathParts.length > 1 || item.type === 'tree';
-    const isValidFile = isSupportedFile(item.path);
-    const lowerName = name.toLowerCase();
-    let isSubjectItem = false, mainSubject = null;
-    for (const subject of SUBJECT_FOLDERS) {
-        if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
-            isSubjectItem = true; mainSubject = subject; break;
-        }
-    }
-    const isHiddenFolder = HIDDEN_FOLDERS.some(h => h.toLowerCase() === lowerName) || name.startsWith('.');
-    if (isDir && !isHiddenFolder) {
-        itemsMap.set(name, { name, type: 'dir', path: folderPrefix + name, isSubject: isSubjectItem, subject: mainSubject });
-    } else if (isValidFile && pathParts.length === 1) {
-        itemsMap.set(name, { name, type: 'file', path: item.path, isSubject: isSubjectItem, subject: mainSubject });
-    }
-}
+            if (!itemsMap.has(name)) {
+                const isDir = pathParts.length > 1 || item.type === 'tree';
+                const isValidFile = isSupportedFile(item.path);
+                const lowerName = name.toLowerCase(); // ✅ مرة واحدة بس
+                let isSubjectItem = false, mainSubject = null;
+                for (const subject of SUBJECT_FOLDERS) {
+                    if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
+                        isSubjectItem = true; mainSubject = subject; break;
+                    }
+                }
+                const isHiddenFolder = HIDDEN_FOLDERS.some(h => h.toLowerCase() === lowerName) || name.startsWith('.');
+                if (isDir && !isHiddenFolder) {
+                    itemsMap.set(name, { name, type: 'dir', path: folderPrefix + name, isSubject: isSubjectItem, subject: mainSubject });
+                } else if (isValidFile && pathParts.length === 1) {
+                    itemsMap.set(name, { name, type: 'file', path: item.path, isSubject: isSubjectItem, subject: mainSubject });
+                }
+            }
         }
     });
 
@@ -309,7 +309,7 @@ if (!itemsMap.has(name)) {
     let subjectIndex = 0;
     const subjectKeys = Object.keys(itemsBySubject);
 
-    // ✅ helper: يبني بطاقة معاينة (مجلدات / ملفات) بنفس التخطيط
+    // ✅ helper: يبني بطاقة معاينة بنفس التخطيط
     const buildCardShell = (x, y, width, height) => {
         const clipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
         const clipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
@@ -374,7 +374,6 @@ if (!itemsMap.has(name)) {
             const item = subjectItems[i];
             const isImage = item.type === 'file' && isImageFile(item.path);
 
-            // ✅ كل العناصر بعرض كامل
             const baseX = 120, width = 780, height = 200;
 
             if (itemsOnPage >= maxItemsForPage || (yPosition + height > 2454)) {
@@ -404,7 +403,8 @@ if (!itemsMap.has(name)) {
                     const fileArabic = autoTranslate(fileName);
                     return isInsideFolder && isValidFile && (normalizeArabic(fileName).includes(query) || normalizeArabic(fileArabic).includes(query));
                 }).length;
-if (filteredCount === 0) shouldDisplay = false;
+                // ✅ اخفي أي فولدر فاضي (حتى بدون بحث)
+                if (filteredCount === 0) shouldDisplay = false;
             } else {
                 const arabicName = autoTranslate(cleanName);
                 if (query !== "" && !normalizeArabic(cleanName).includes(query) && !normalizeArabic(arabicName).includes(query)) shouldDisplay = false;
@@ -461,7 +461,6 @@ if (filteredCount === 0) shouldDisplay = false;
                 const isHeic = item.path.toLowerCase().endsWith('.heic');
                 const emoji = getFileEmoji(item.path);
 
-                // fallback للصور فقط (raw URL) — HEIC مستثنى
                 let fallbackImageUrl = null;
                 if (isImage && !isHeic) {
                     const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
@@ -472,7 +471,26 @@ if (filteredCount === 0) shouldDisplay = false;
                 const shell = buildCardShell(x, y, width, height);
                 const clipAttr = `url(#${shell.clipId})`;
 
-                // placeholder (إيموجي + نص) — يظهر لحد ما الصورة تحمّل أو لو مفيش thumb
+                // ✅ الحالات البصرية (زي النظام القديم)
+                const downloaded = isFileDownloaded(item.path);
+                let statusIcon = null;
+                if (downloaded) {
+                    // ✅ محمّل → عادي (جاهز للفتح المباشر بدون نت)
+                    shell.frameRect.style.stroke = '#ffca28';
+                    shell.frameRect.style.strokeWidth = '3';
+                } else if (isOnline) {
+                    // 🌐 أونلاين + مش محمّل → بوردر أحمر واضح
+                    shell.frameRect.style.stroke = '#ff5555';
+                    shell.frameRect.style.strokeWidth = '5';
+                    statusIcon = '🌐';
+                } else {
+                    // 🔒 أوفلاين + مش محمّل → شبه شفاف
+                    g.style.opacity = '0.4';
+                    shell.frameRect.style.stroke = 'rgba(255,255,255,0.25)';
+                    shell.frameRect.style.strokeWidth = '2';
+                    statusIcon = '🔒';
+                }
+
                 const placeholderIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
                 placeholderIcon.setAttribute("x", x + width / 2);
                 placeholderIcon.setAttribute("y", y + height / 2 - 10);
@@ -492,7 +510,6 @@ if (filteredCount === 0) shouldDisplay = false;
                 placeholderText.style.pointerEvents = "none";
                 placeholderText.textContent = cardUrl ? "جاري التحميل..." : (isHeic ? "معاينة غير مدعومة" : "لا توجد معاينة");
 
-                // صورة المعاينة
                 let imgElement = null;
                 if (cardUrl) {
                     imgElement = document.createElementNS("http://www.w3.org/2000/svg", "image");
@@ -513,7 +530,6 @@ if (filteredCount === 0) shouldDisplay = false;
                             imgElement.setAttribute("href", fallbackImageUrl);
                             return;
                         }
-                        // فشل تام → placeholder
                         imgElement.remove();
                         imgElement = null;
                         placeholderIcon.textContent = emoji;
@@ -523,7 +539,6 @@ if (filteredCount === 0) shouldDisplay = false;
                     imgElement.setAttribute("href", cardUrl);
                 }
 
-                // شريط الاسم السفلي
                 const nameLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
                 nameLabel.setAttribute("x", x + width / 2);
                 nameLabel.setAttribute("y", y + height - 10);
@@ -535,18 +550,16 @@ if (filteredCount === 0) shouldDisplay = false;
                 nameLabel.style.pointerEvents = "none";
                 nameLabel.textContent = `${emoji} ${displayName}`;
 
-                // ✅ badge صغير للـ status (فوق يمين)
-                const downloaded = isFileDownloaded(item.path);
                 let statusBadge = null;
-                if (!downloaded) {
+                if (statusIcon) {
                     statusBadge = document.createElementNS("http://www.w3.org/2000/svg", "text");
                     statusBadge.setAttribute("x", x + width - 16);
                     statusBadge.setAttribute("y", y + 32);
                     statusBadge.setAttribute("text-anchor", "end");
                     statusBadge.setAttribute("fill", isOnline ? "#ff9800" : "#666");
-                    statusBadge.style.fontSize = "20px";
+                    statusBadge.style.fontSize = "22px";
                     statusBadge.style.pointerEvents = "none";
-                    statusBadge.textContent = isOnline ? "🌐" : "🔒";
+                    statusBadge.textContent = statusIcon;
                 }
 
                 g.appendChild(shell.bgRect);
@@ -558,7 +571,6 @@ if (filteredCount === 0) shouldDisplay = false;
                 g.appendChild(shell.frameRect);
                 if (statusBadge) g.appendChild(statusBadge);
 
-                // ✅ معالجات موحدة: long-press = preview، short-tap/click = smartOpen
                 let lpTimer = null, lpTriggered = false, tStart = 0;
                 g.addEventListener('touchstart', () => {
                     tStart = Date.now();
