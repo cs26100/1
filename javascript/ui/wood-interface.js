@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // =====================================
-console.log('%c[wood-interface] v17 — preview cards hover (glow + zoom text)', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v18 — preview cards + hover + state visuals + pinch-safe', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
@@ -13,7 +13,8 @@ import { isNativeApp } from '../features/sync-local.js';
 import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
 import {
     setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,
-    setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG
+    setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,
+    setupNetCheckButton
 } from './ui-controls.js';
 import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
@@ -56,7 +57,7 @@ let _browserCachedFiles = null;
 let _browserCachedAt = 0;
 let _networkListenerSetup = false;
 
-// ✅ لمكافحة الـ hover الوهمي بعد اللمس (نفس منطق svg-processor)
+// ✅ منع الـ hover الوهمي بعد اللمس
 let lastTouchAt = 0;
 if (typeof document !== 'undefined') {
     document.addEventListener('touchstart', () => { lastTouchAt = Date.now(); }, { passive: true, capture: true });
@@ -107,7 +108,9 @@ function startCardHover(g, info) {
     if (nameBg) { nameBgOpacity = nameBg.style.opacity || '1'; nameBg.style.opacity = '0'; }
 
     // 3) Glow بلون الإطار
-    const glowColor = (baseStroke && baseStroke !== 'none') ? baseStroke : '#ffca28';
+    const glowColor = (baseStroke && baseStroke !== 'none' && baseStroke !== 'rgba(255, 255, 255, 0.25)')
+        ? baseStroke
+        : '#ffca28';
     if (frameRect) {
         frameRect.style.strokeWidth = ((parseFloat(baseStrokeWidth) || 2) + 2) + 'px';
         frameRect.style.stroke = glowColor;
@@ -248,7 +251,7 @@ async function cleanStaleSWCache() {
 // ---------- تحديث واجهة الخشب ----------
 export async function updateWoodInterface() {
     ensureNetworkSetup();
-    cleanupCardHover(); // ✅ أي hover قديم بيتشال قبل إعادة الرسم
+    cleanupCardHover();
 
     const dynamicGroup = document.getElementById('dynamic-links-group');
     const backBtnText = document.getElementById('back-btn-text');
@@ -365,7 +368,7 @@ export async function updateWoodInterface() {
             if (!itemsMap.has(name)) {
                 const isDir = pathParts.length > 1 || item.type === 'tree';
                 const isValidFile = isSupportedFile(item.path);
-                const lowerName = name.toLowerCase();
+                const lowerName = name.toLowerCase(); // ✅ مرة واحدة بس
                 let isSubjectItem = false, mainSubject = null;
                 for (const subject of SUBJECT_FOLDERS) {
                     if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
@@ -517,6 +520,7 @@ export async function updateWoodInterface() {
                     const fileArabic = autoTranslate(fileName);
                     return isInsideFolder && isValidFile && (normalizeArabic(fileName).includes(query) || normalizeArabic(fileArabic).includes(query));
                 }).length;
+                // ✅ اخفي الفولدرات الفاضية
                 if (filteredCount === 0) shouldDisplay = false;
             } else {
                 const arabicName = autoTranslate(cleanName);
@@ -556,7 +560,8 @@ export async function updateWoodInterface() {
                     fullText: `📁 (${filteredCount}) ${cleanName}`
                 };
 
-                let longPressTimer = null, longPressTriggered = false, touchStartTime = 0, touchStartX = 0, touchStartY = 0;
+                let longPressTimer = null, longPressTriggered = false;
+                let touchStartTime = 0, touchStartX = 0, touchStartY = 0, touchMoved = false;
 
                 g.addEventListener('mouseover', (e) => {
                     if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -568,31 +573,41 @@ export async function updateWoodInterface() {
                     cleanupCardHover();
                 });
                 g.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 1) { touchMoved = true; clearTimeout(longPressTimer); cleanupCardHover(); return; }
+                    const touch = e.touches[0];
                     touchStartTime = Date.now();
-                    touchStartX = e.touches[0]?.clientX || 0;
-                    touchStartY = e.touches[0]?.clientY || 0;
+                    touchStartX = touch?.clientX || 0;
+                    touchStartY = touch?.clientY || 0;
                     longPressTriggered = false;
+                    touchMoved = false;
                     longPressTimer = setTimeout(() => { longPressTriggered = true; }, 500);
                     if (!document.body.classList.contains('disable-hover')) startCardHover(g, hoverInfo);
                 }, { passive: true });
                 g.addEventListener('touchmove', (e) => {
                     clearTimeout(longPressTimer);
-                    if (e.touches[0]) {
-                        const dx = e.touches[0].clientX - touchStartX;
-                        const dy = e.touches[0].clientY - touchStartY;
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cleanupCardHover();
+                    if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
+                    const touch = e.touches[0];
+                    if (touch) {
+                        const dx = touch.clientX - touchStartX;
+                        const dy = touch.clientY - touchStartY;
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { touchMoved = true; cleanupCardHover(); }
                     }
                 }, { passive: true });
                 g.addEventListener('touchend', (e) => {
+                    if (e.touches.length > 0) return;
                     clearTimeout(longPressTimer);
                     cleanupCardHover();
-                    if (!longPressTriggered && Date.now() - touchStartTime < 500) {
+                    if (!longPressTriggered && !touchMoved && Date.now() - touchStartTime < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                     }
                 });
-                g.addEventListener('touchcancel', () => { clearTimeout(longPressTimer); cleanupCardHover(); }, { passive: true });
+                g.addEventListener('touchcancel', () => {
+                    clearTimeout(longPressTimer);
+                    touchMoved = true;
+                    cleanupCardHover();
+                }, { passive: true });
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
                     cleanupCardHover();
@@ -624,13 +639,13 @@ export async function updateWoodInterface() {
                     shell.frameRect.style.strokeWidth = '3';
                 } else if (isOnline) {
                     shell.frameRect.style.stroke = '#ff5555';
-                    shell.frameRect.style.strokeWidth = '10';
+                    shell.frameRect.style.strokeWidth = '5';
                     statusIcon = '🌐';
                 } else {
                     g.style.opacity = '0.4';
                     shell.frameRect.style.stroke = 'rgba(255,255,255,0.25)';
                     shell.frameRect.style.strokeWidth = '2';
-                    statusIcon = '❌️🌐';
+                    statusIcon = '🔒';
                 }
 
                 const placeholderIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
@@ -723,7 +738,8 @@ export async function updateWoodInterface() {
                     fullText: `${emoji} ${cleanName}`
                 };
 
-                let lpTimer = null, lpTriggered = false, tStart = 0, touchStartX = 0, touchStartY = 0;
+                let lpTimer = null, lpTriggered = false;
+                let tStart = 0, touchStartX = 0, touchStartY = 0, touchMoved = false;
 
                 g.addEventListener('mouseover', (e) => {
                     if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -735,10 +751,13 @@ export async function updateWoodInterface() {
                     cleanupCardHover();
                 });
                 g.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 1) { touchMoved = true; clearTimeout(lpTimer); cleanupCardHover(); return; }
+                    const touch = e.touches[0];
                     tStart = Date.now();
-                    touchStartX = e.touches[0]?.clientX || 0;
-                    touchStartY = e.touches[0]?.clientY || 0;
+                    touchStartX = touch?.clientX || 0;
+                    touchStartY = touch?.clientY || 0;
                     lpTriggered = false;
+                    touchMoved = false;
                     lpTimer = setTimeout(() => {
                         lpTriggered = true;
                         if (navigator.vibrate) navigator.vibrate(50);
@@ -749,22 +768,29 @@ export async function updateWoodInterface() {
                 }, { passive: true });
                 g.addEventListener('touchmove', (e) => {
                     clearTimeout(lpTimer);
-                    if (e.touches[0]) {
-                        const dx = e.touches[0].clientX - touchStartX;
-                        const dy = e.touches[0].clientY - touchStartY;
-                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) cleanupCardHover();
+                    if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
+                    const touch = e.touches[0];
+                    if (touch) {
+                        const dx = touch.clientX - touchStartX;
+                        const dy = touch.clientY - touchStartY;
+                        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) { touchMoved = true; cleanupCardHover(); }
                     }
                 }, { passive: true });
                 g.addEventListener('touchend', (e) => {
+                    if (e.touches.length > 0) return;
                     clearTimeout(lpTimer);
                     cleanupCardHover();
-                    if (!lpTriggered && Date.now() - tStart < 500) {
+                    if (!lpTriggered && !touchMoved && Date.now() - tStart < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         smartOpen(item);
                     }
                 });
-                g.addEventListener('touchcancel', () => { clearTimeout(lpTimer); cleanupCardHover(); }, { passive: true });
+                g.addEventListener('touchcancel', () => {
+                    clearTimeout(lpTimer);
+                    touchMoved = true;
+                    cleanupCardHover();
+                }, { passive: true });
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
                     cleanupCardHover();
@@ -780,6 +806,7 @@ export async function updateWoodInterface() {
         subjectIndex++;
     }
 
+    // No results
     if (itemsAdded === 0 && query !== '') {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         noResultsGroup.setAttribute("class", "no-results-group");
@@ -902,6 +929,7 @@ export function initWoodUI() {
     setupBackButtonInSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
     setupSearchInput(updateWoodInterface);
     setupEyeToggleSystem();
+    setupNetCheckButton(); // ✅ زر فحص النت (الركن 0:0)
 }
 
 export function goUpOneFolder() {

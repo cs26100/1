@@ -6,6 +6,7 @@ import { NAV_STATE } from '../core/config.js';
 import { clearAppCaches, getStaticHexId } from '../core/utils.js';
 import { goToWood, pushNavigationState, goToMapEnd } from '../core/navigation.js';
 import { GROUP_ACCESS } from '../groups-data.js';
+import { verifyOnline, isOnlineNow, onNetworkChange } from '../core/network.js';
 
 export function applyGroupLocks() {
     const currentHex = getStaticHexId();
@@ -48,7 +49,6 @@ export function setupGroupSelectionButtons() {
     applyGroupLocks();
 
     document.querySelectorAll('.group-btn').forEach(btn => {
-        // ✅ منع تكرار المستمعين لو الدالة اتنادت أكتر من مرة
         if (btn.dataset.wired === '1') return;
         btn.dataset.wired = '1';
 
@@ -64,7 +64,6 @@ export function setupGroupSelectionButtons() {
 
             console.log('👆 تم اختيار المجموعة:', group);
 
-            // ✅ محاولة الفتح السريع أولاً (لو فيه كاش)، وإلا المسار العادي
             try {
                 const mod = await import('../core/group-loader.js');
                 let fastOk = false;
@@ -165,4 +164,57 @@ export function setupBackButtonInSVG(getCurrentFolder, setCurrentFolder, updateW
             }
         };
     }
+}
+
+// ✅ زر فحص النت (الركن 0:0)
+let netButtonWired = false;
+
+export function setupNetCheckButton() {
+    const btn = document.getElementById('net-check-btn');
+    const rect = document.getElementById('net-check-rect');
+    const icon = document.getElementById('net-check-icon');
+    const label = document.getElementById('net-check-label');
+    const hint = document.getElementById('net-check-hint');
+    if (!btn || !rect || !label) return;
+
+    const applyState = (state) => {
+        if (state === 'checking') {
+            rect.style.fill = '#ff9800';
+            rect.style.stroke = '#ffffff';
+            rect.style.strokeWidth = '2';
+            if (icon) icon.textContent = '⏳';
+            label.textContent = 'جاري الفحص';
+            label.style.fill = '#ffffff';
+            if (hint) hint.textContent = 'انتظر...';
+        } else if (state === 'online') {
+            rect.style.fill = '#1b5e20';
+            rect.style.stroke = '#a5d6a7';
+            rect.style.strokeWidth = '2';
+            if (icon) icon.textContent = '🌐';
+            label.textContent = 'متصل';
+            label.style.fill = '#ffffff';
+            if (hint) hint.textContent = 'اضغط للفحص';
+        } else {
+            rect.style.fill = '#b71c1c';
+            rect.style.stroke = '#ff8a80';
+            rect.style.strokeWidth = '2';
+            if (icon) icon.textContent = '🔒';
+            label.textContent = 'لا نت';
+            label.style.fill = '#ffffff';
+            if (hint) hint.textContent = 'اضغط للفحص';
+        }
+    };
+
+    applyState(isOnlineNow() ? 'online' : 'offline');
+    onNetworkChange((online) => applyState(online ? 'online' : 'offline'));
+
+    if (netButtonWired) return;
+    netButtonWired = true;
+
+    btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        applyState('checking');
+        const ok = await verifyOnline({ force: true });
+        applyState(ok ? 'online' : 'offline');
+    });
 }

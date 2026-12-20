@@ -551,10 +551,11 @@ html, body {
   height: 100svh;
   overflow-x: auto;
   overflow-y: hidden;
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
   direction: ltr;
   scrollbar-width: thin;
   scrollbar-color: #444 black;
+  touch-action: none; 
 }
 
 #main-svg {
@@ -1631,4 +1632,16 @@ body:not(.search-is-open) #js-toggle-container {
 /* إظهار زر العين المستقل */
 #eye-toggle-standalone {
     display: flex !important; 
+}
+/* ✅ زر فحص النت */
+#net-check-btn { cursor: pointer; pointer-events: auto; }
+#net-check-btn rect {
+  stroke: #fff;
+  stroke-width: 2;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.8));
+}
+#net-check-btn text {
+  pointer-events: none;
+  user-select: none;
+  font-family: 'Segoe UI', Tahoma, sans-serif;
 }

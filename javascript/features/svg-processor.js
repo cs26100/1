@@ -256,24 +256,45 @@ export function processRect(r) {
 
     r.onclick = openFile;
 
-    const scrollContainer = document.getElementById('scroll-container');
-    if (scrollContainer) {
-        r.addEventListener('touchstart', function (e) {
-            if (document.body.classList.contains('disable-hover')) return;
-            activeState.touchStartTime = Date.now();
-            activeState.initialScrollLeft = scrollContainer.scrollLeft;
-            startHover.call(this);
-        });
-        r.addEventListener('touchend', function (e) {
-            if (Math.abs(scrollContainer.scrollLeft - activeState.initialScrollLeft) < 10 &&
-                (Date.now() - activeState.touchStartTime) < TAP_THRESHOLD_MS) {
-                openFile();
-            }
-            cleanupHover();
-        });
-    }
+const scrollContainer = document.getElementById('scroll-container');
+if (scrollContainer) {
+    let rectTouchStartX = 0, rectTouchStartY = 0, rectTouchMoved = false;
+    let rectTouchStartTime = 0, rectInitialScrollLeft = 0;
 
-    r.setAttribute('data-processed', 'true');
+    r.addEventListener('touchstart', function (e) {
+        if (e.touches.length > 1) { rectTouchMoved = true; cleanupHover(); return; }
+        const t = e.touches[0];
+        rectTouchStartTime = Date.now();
+        rectInitialScrollLeft = scrollContainer.scrollLeft;
+        rectTouchStartX = t?.clientX || 0;
+        rectTouchStartY = t?.clientY || 0;
+        rectTouchMoved = false;
+        if (!document.body.classList.contains('disable-hover')) startHover.call(this);
+    }, { passive: true });
+
+    r.addEventListener('touchmove', function (e) {
+        if (e.touches.length > 1) { rectTouchMoved = true; cleanupHover(); return; }
+        const t = e.touches[0];
+        if (!t) return;
+        const dx = t.clientX - rectTouchStartX;
+        const dy = t.clientY - rectTouchStartY;
+        if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+            rectTouchMoved = true;
+            cleanupHover();
+        }
+    }, { passive: true });
+
+    r.addEventListener('touchend', function (e) {
+        if (e.touches.length > 0) return; // لسه فيه صباع تاني (Pinch)
+        if (!rectTouchMoved &&
+            Math.abs(scrollContainer.scrollLeft - rectInitialScrollLeft) < 10 &&
+            (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
+            openFile();
+        }
+        cleanupHover();
+    });
+
+    r.addEventListener('touchcancel', cleanupHover, { passive: true });
 }
 
 // ---------- مسح جميع المستطيلات ومعالجتها ----------
