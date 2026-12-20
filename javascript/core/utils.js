@@ -202,10 +202,10 @@ export function wrapText(el, maxW) {
 }
 
 // ------------------------------
-// 7. زوم الخريطة + Pan (ماوس/Trackpad/لمس)
+// 7. زوم الخريطة + Pan (ماوس/Trackpad/لمس) — ✅ الزوم مثبّت على المؤشر/الإصبع
 // ------------------------------
 let currentSvgZoom = 1;
-const MIN_SVG_ZOOM = 1;      // ✅ ممنوع الزوم أقل من 1 (مفيش فراغ أسود تحت)
+const MIN_SVG_ZOOM = 1;      // ممنوع الزوم أقل من 1
 const MAX_SVG_ZOOM = 4;
 
 export function setupMouseWheelZoom() {
@@ -220,16 +220,41 @@ export function setupMouseWheelZoom() {
         if (typeof top === 'number') container.scrollTop = top;
     };
 
-    const applyZoom = (newZoom, immediate = false) => {
+    // ✅ يغيّر الحجم بس (بدون ضبط السكرول)
+    const setZoomRaw = (newZoom, immediate = true) => {
         currentSvgZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, newZoom));
         const baseHeight = container.clientHeight || 2454;
         svg.style.transition = immediate ? 'none' : 'height 0.1s ease-out';
         svg.style.height = `${baseHeight * currentSvgZoom}px`;
 
-        // ✅ لما نكبّر: نسمح بالسكرول الرأسي، ولما نرجع 1: نخفيه
         const zoomed = currentSvgZoom > MIN_SVG_ZOOM + 0.001;
         container.style.overflowY = zoomed ? 'auto' : 'hidden';
         if (!zoomed) container.scrollTop = 0;
+    };
+
+    // ✅ يزوم حول نقطة معينة (clientX, clientY) — النقطة دي بتفضل ثابتة تحت المؤشر
+    const zoomAtClientPoint = (newZoom, clientX, clientY) => {
+        const oldZoom = currentSvgZoom;
+        const clamped = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, newZoom));
+        if (Math.abs(clamped - oldZoom) < 1e-4) return;
+
+        const rect = container.getBoundingClientRect();
+        const fx = clientX - rect.left;   // موضع المؤشر جوه الحاوية
+        const fy = clientY - rect.top;
+
+        // نقطة المحتوى اللي تحت المؤشر قبل الزوم
+        const cx = container.scrollLeft + fx;
+        const cy = container.scrollTop + fy;
+
+        const k = clamped / oldZoom;
+
+        setZoomRaw(clamped, true);
+
+        // نرجّع نفس النقطة تحت المؤشر
+        container.scrollLeft = cx * k - fx;
+        if (currentSvgZoom > MIN_SVG_ZOOM + 0.001) {
+            container.scrollTop = Math.max(0, cy * k - fy);
+        }
     };
 
     // ==================== عجلة الماوس / التاتش باد ====================
@@ -238,22 +263,21 @@ export function setupMouseWheelZoom() {
         if (e.deltaMode === 1) { dy *= 16; dx *= 16; }
         else if (e.deltaMode === 2) { dy *= 100; dx *= 100; }
 
-        // Ctrl + عجلة / Pinch على التاتش باد → زوم
+        // Ctrl + عجلة / Pinch على التاتش باد → زوم حول المؤشر
         if (e.ctrlKey) {
             e.preventDefault();
-            applyZoom(currentSvgZoom - dy * 0.0012, false);
+            const newZoom = currentSvgZoom - dy * 0.0012;
+            zoomAtClientPoint(newZoom, e.clientX, e.clientY);
             return;
         }
 
         const zoomed = currentSvgZoom > MIN_SVG_ZOOM + 0.001;
         if (zoomed) {
-            // مكبّر: عجلة رأسية = سكرول رأسي، أفقية = طبيعي
             if (Math.abs(dy) > Math.abs(dx)) {
                 e.preventDefault();
                 scrollInstant(container.scrollLeft, container.scrollTop + dy);
             }
         } else {
-            // 1x: عجلة رأسية = تمرير أفقي للخريطة
             if (Math.abs(dy) > Math.abs(dx)) {
                 e.preventDefault();
                 container.scrollLeft += dy;
@@ -261,40 +285,67 @@ export function setupMouseWheelZoom() {
         }
     }, { passive: false });
 
-    // ==================== Pinch-to-Zoom باللمس (للموبايل/التطبيق) ====================
-    let pinchActive = false;
-    let pinchStartDist = 0;
-    let pinchStartZoom = 1;
+    // ==================== Pinch-to-Zoom (لمس) — يثبّت على منتصف الإصبعين ====================
+    let pinch = null;
 
     const getTouchDist = (touches) => {
         const dx = touches[0].clientX - touches[1].clientX;
         const dy = touches[0].clientY - touches[1].clientY;
         return Math.hypot(dx, dy);
     };
+    const getMid = (touches) => ({
+        x: (touches[0].clientX + touches[1].clientX) / 2,
+        y: (touches[0].clientY + touches[1].clientY) / 2
+    });
 
     container.addEventListener('touchstart', (e) => {
         if (e.touches.length === 2) {
-            pinchActive = true;
-            pinchStartDist = getTouchDist(e.touches);
-            pinchStartZoom = currentSvgZoom;
+            const rect = container.getBoundingClientRect();
+            const mid = getMid(e.touches);
+            const fx = mid.x - rect.left;
+            const fy = mid.y - rect.top;
+            pinch = {
+                startDist: getTouchDist(e.touches),
+                startZoom: currentSvgZoom,
+                // نقطة المحتوى تحت منتصف الإصبعين وقت البدء
+                contentX: container.scrollLeft + fx,
+                contentY: container.scrollTop + fy
+            };
+        } else if (e.touches.length < 2) {
+            pinch = null;
         }
     }, { passive: true });
 
     container.addEventListener('touchmove', (e) => {
-        if (!pinchActive || e.touches.length !== 2) return;
+        if (!pinch || e.touches.length !== 2) return;
         e.preventDefault();
+
+        if (pinch.startDist <= 0) return;
         const dist = getTouchDist(e.touches);
-        if (pinchStartDist > 0) {
-            const scale = dist / pinchStartDist;
-            applyZoom(pinchStartZoom * scale, true);
+        const scale = dist / pinch.startDist;
+        const newZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, pinch.startZoom * scale));
+        const k = newZoom / pinch.startZoom;
+
+        // المؤشر الحالي = منتصف الإصبعين
+        const rect = container.getBoundingClientRect();
+        const mid = getMid(e.touches);
+        const fx = mid.x - rect.left;
+        const fy = mid.y - rect.top;
+
+        setZoomRaw(newZoom, true);
+
+        // نرجّع نفس نقطة المحتوى تحت منتصف الإصبعين
+        container.scrollLeft = pinch.contentX * k - fx;
+        if (newZoom > MIN_SVG_ZOOM + 0.001) {
+            container.scrollTop = Math.max(0, pinch.contentY * k - fy);
         }
     }, { passive: false });
 
     const endPinch = (e) => {
-        if (!e.touches || e.touches.length < 2) pinchActive = false;
+        if (!e.touches || e.touches.length < 2) pinch = null;
     };
     container.addEventListener('touchend', endPinch, { passive: true });
-    container.addEventListener('touchcancel', () => { pinchActive = false; }, { passive: true });
+    container.addEventListener('touchcancel', () => { pinch = null; }, { passive: true });
 
     // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
     const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
@@ -392,7 +443,7 @@ export function resetSvgZoom() {
 }
 
 // ------------------------------
-// 8. قفل زوم المتصفح بالكامل (عشان الخريطة ما تخرجش عن الإطار)
+// 8. قفل زوم المتصفح بالكامل
 // ------------------------------
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
 const viewportMeta = () => document.querySelector('meta[name=viewport]');
@@ -432,12 +483,10 @@ if (typeof document !== 'undefined') {
     document.addEventListener('gesturechange', preventGesture, { passive: false });
     document.addEventListener('gestureend', preventGesture, { passive: false });
 
-    // منع pinch-to-zoom الأصلي للمتصفح (زوم الخريطة بيتعامل معاه في setupMouseWheelZoom)
     document.addEventListener('touchmove', (e) => {
         if (e.touches && e.touches.length > 1) e.preventDefault();
     }, { passive: false });
 
-    // منع Ctrl+wheel الأصلي للمتصفح
     document.addEventListener('wheel', (e) => {
         if (e.ctrlKey) e.preventDefault();
     }, { passive: false });
@@ -482,7 +531,7 @@ export function rawFileUrl(path) {
 }
 
 // ------------------------------
-// 11. مسح الكاش — مع fallback قوي
+// 11. مسح الكاش
 // ------------------------------
 async function hardClearCaches() {
     try {
