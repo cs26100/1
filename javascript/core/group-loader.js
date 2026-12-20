@@ -16,6 +16,10 @@ const TREE_CACHE_KEY = 'cs26_tree_cache';
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const TREE_REFRESH_DEBOUNCE_MS = 3000;
 
+// ✅ throttling للـ background sync (مرة كل ساعة)
+const SYNC_LAST_KEY = 'cs26_last_bg_sync';
+const SYNC_MIN_INTERVAL_MS = 60 * 60 * 1000;
+
 let treePromise = null;
 let lastRefreshRequest = 0;
 let bootMode = 'normal';
@@ -197,8 +201,8 @@ export async function loadGroupSVG(groupLetter) {
     if (!groupContainer) return;
     groupContainer.innerHTML = '';
 
-const group = GROUP_DATA[groupLetter];
-if (!group || !Array.isArray(group.maps) || group.maps.length === 0) {
+    const group = GROUP_DATA[groupLetter];
+    if (!group || !Array.isArray(group.maps) || group.maps.length === 0) {
         groupContainer.innerHTML = `
             <g transform="translate(0,0)">
                 <rect x="0" y="0" width="1024" height="2454" fill="#111"/>
@@ -316,6 +320,11 @@ export async function initializeGroupFast(groupLetter) {
 function scheduleBackgroundSync(groupLetter) {
     const run = async () => {
         try {
+            // ✅ throttle: مرة واحدة كل ساعة
+            const last = parseInt(localStorage.getItem(SYNC_LAST_KEY) || '0', 10);
+            if (Date.now() - last < SYNC_MIN_INTERVAL_MS) return;
+            localStorage.setItem(SYNC_LAST_KEY, String(Date.now()));
+
             const result = await fetchGlobalTree({ force: true });
 
             if (result && result.changed) {
@@ -475,7 +484,7 @@ export function updateDynamicSizes() {
     const allImages = mainSvg.querySelectorAll('image[width][height]');
     if (allImages.length === 0) return;
 
-    let maxX = 0, maxY = 0, minX = 0; // ✅ تمت إضافة minX
+    let maxX = 0, maxY = 0, minX = 0;
     allImages.forEach(img => {
         let tx = 0, ty = 0;
         let el = img.parentElement;
@@ -492,12 +501,11 @@ export function updateDynamicSizes() {
         const x = parseFloat(img.getAttribute('x')) || 0;
         const y = parseFloat(img.getAttribute('y')) || 0;
         const right = tx + x + w;
-        const left = tx + x; // ✅ حساب الطرف الأيسر
+        const left = tx + x;
         const bottom = ty + y + h;
         if (right > maxX) maxX = right;
-        if (left < minX) minX = left; // ✅ تحديث minX لو فيه إحداثيات سالبة
+        if (left < minX) minX = left;
         if (bottom > maxY) maxY = bottom;
     });
-    // ✅ تعديل الـ viewBox عشان يبدأ من minX
     mainSvg.setAttribute('viewBox', `${minX} 0 ${maxX - minX} ${maxY}`);
 }

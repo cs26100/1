@@ -2,9 +2,6 @@
    tracker.js - نظام التتبع
    ======================================== */
 
-/**
- * توليد كود HEX بناءً على مواصفات الجهاز والتاريخ
- */
 function getOrGenerateStaticHexId() {
     let hex = localStorage.getItem('static_hex_id');
     if (!hex) {
@@ -28,12 +25,8 @@ function getOrGenerateStaticHexId() {
     return hex;
 }
 
-// التأكد من وجوده عند التحميل
 getOrGenerateStaticHexId();
 
-/**
- * كائن التتبع الرئيسي
- */
 const UserTracker = {
     activities: [],
     deviceFingerprint: null,
@@ -160,7 +153,6 @@ const UserTracker = {
 
     getOSInfo() {
         const ua = navigator.userAgent;
-        // Android و iOS لازم يتفحصوا قبل Linux و Mac (الـ user agent بتاعهم بيحتوي الكلمتين)
         if (ua.includes('Android')) return 'Android';
         if (/iPhone|iPad|iPod/.test(ua)) return 'iOS';
         if (ua.includes('Win')) return 'Windows';
@@ -203,45 +195,37 @@ const UserTracker = {
             const gameStats = this.getGameStats();
 
             const data = new FormData();
-            
+
             const staticHex = getOrGenerateStaticHexId();
             const dynamicName = localStorage.getItem('user_real_name') || 'لا يوجد (يستخدم HEX)';
 
-            // معلومات أساسية
             data.append("01-Device_ID", this.deviceFingerprint);
             data.append("02-User_Name", dynamicName);
             data.append("03-Static_HEX_ID", staticHex);
             data.append("04-Visitor_ID", staticHex);
             data.append("05-Group", localStorage.getItem('selectedGroup') || 'N/A');
             data.append("06-Action", action);
-            
-            // معلومات الجهاز
             data.append("07-Device_Type", this.getDeviceType());
             data.append("08-Browser", this.getBrowserInfo());
             data.append("09-OS", this.getOSInfo());
             data.append("10-Screen_Size", `${screen.width}x${screen.height}`);
             data.append("11-Pixel_Ratio", window.devicePixelRatio.toString());
-            
-            // معلومات الاتصال
+
             const connInfo = this.getConnectionInfo();
             data.append("12-Connection_Type", typeof connInfo === 'object' ? connInfo.type : connInfo);
             data.append("13-Network_Speed", typeof connInfo === 'object' ? connInfo.downlink + ' Mbps' : 'N/A');
-            
-            // معلومات البطارية
+
             data.append("14-Battery_Charging", battery.charging.toString());
             data.append("15-Battery_Level", battery.level.toString());
-            
-            // معلومات الجلسة
+
             data.append("16-Session_Duration", this.getSessionDuration() + 's');
             data.append("17-Total_Clicks", this.clicksCount.toString());
             data.append("18-Scroll_Depth", this.scrollDepth + '%');
             data.append("19-Files_Opened_Count", this.filesOpened.length.toString());
-            
-            // معلومات اللعبة
+
             data.append("20-Game_Personal_Best", gameStats.personalBest);
             data.append("21-Game_Total_Played", gameStats.gamesPlayed);
-            
-            // معلومات إضافية
+
             data.append("22-Language", navigator.language);
             data.append("23-Timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
             data.append("24-Online_Status", navigator.onLine ? 'Online' : 'Offline');
@@ -260,12 +244,12 @@ const UserTracker = {
             const success = navigator.sendBeacon(endpoint, data);
 
             if (!success) {
-                fetch(endpoint, { 
-                    method: 'POST', 
-                    body: data, 
+                fetch(endpoint, {
+                    method: 'POST',
+                    body: data,
                     mode: 'no-cors',
-                    keepalive: true 
-                }).catch(() => {/* فشل صامت */});
+                    keepalive: true
+                }).catch(() => {});
             }
 
             console.log(`📤 Tracked: ${action} | HEX: ${staticHex} | Files: ${this.filesOpened.length}`);
@@ -275,12 +259,10 @@ const UserTracker = {
     }
 };
 
-// تتبع النقرات
 document.addEventListener('click', () => {
     UserTracker.clicksCount++;
 });
 
-// تتبع عمق التمرير — الخريطة بتتحرك أفقيًا جوّه #scroll-container مش في الـ window
 let maxScroll = 0;
 document.addEventListener('scroll', (e) => {
     const el = e.target;
@@ -299,15 +281,24 @@ window.addEventListener('load', async () => {
     UserTracker.send("دخول الموقع");
 });
 
+// ✅ كان 30000 — قللنا لـ 5 دقايق
 setInterval(() => {
     if (UserTracker.activities.length > 0) {
         UserTracker.send("تحديث دوري", true);
         UserTracker.activities = [];
     }
-}, 30000);
+}, 300000);
 
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && UserTracker.activities.length > 0) {
+        UserTracker.send("تقرير النشاط قبل الخروج", true);
+        UserTracker.activities = [];
+    }
+});
+
+// ✅ إرسال عند الخروج الفعلي
+window.addEventListener('pagehide', () => {
+    if (UserTracker.activities.length > 0) {
         UserTracker.send("تقرير النشاط قبل الخروج", true);
         UserTracker.activities = [];
     }

@@ -1,14 +1,10 @@
 // ============================================
 // network.js - كشف حالة الاتصال الفعلي
 // ============================================
-// navigator.onLine في WebView (Capacitor) وساعات في المتصفح بيرجع true
-// حتى لو مفيش نت فعلي. عشان كده بنعمل فحص فعلي (fetch) بشكل دوري
-// بالإضافة لـ events online/offline.
-
 const CHECK_URL = 'https://cdn.jsdelivr.net/gh/cs26100/1@main/package.json';
 const CHECK_TIMEOUT_MS = 3000;
 const CACHE_TTL_MS = 4000;
-const PERIODIC_INTERVAL_MS = 20000;
+const PERIODIC_INTERVAL_MS = 120000; // ✅ كان 20000 — قللنا الاستهلاك
 
 let _online = navigator.onLine !== false;
 let _lastCheck = 0;
@@ -41,17 +37,14 @@ function readNavigatorFast() {
     return _online;
 }
 
-// ✅ الواجهة يقرأ منها في أي وقت (فوري من غير انتظار)
 export function isOnlineNow() {
     return _online;
 }
 
-// ✅ فحص فعلي: بترجع الحالة الحقيقية
 export async function verifyOnline({ force = false } = {}) {
     if (_checking) return _online;
     if (!force && Date.now() - _lastCheck < CACHE_TTL_MS) return _online;
 
-    // fast negative checks
     const fast = readNavigatorFast();
     if (fast === false) {
         updateState(false, 'fast');
@@ -68,7 +61,6 @@ export async function verifyOnline({ force = false } = {}) {
             signal: ctrl.signal
         });
         clearTimeout(timer);
-        // أي رد (200, 404...) يعني إحنا أونلاين
         updateState(true, 'active');
         return true;
     } catch (e) {
@@ -112,6 +104,5 @@ export function setupNetworkMonitor() {
         verifyOnline({ force: true }).catch(() => {});
     }, PERIODIC_INTERVAL_MS);
 
-    // فحص فوري عند التحميل
     verifyOnline({ force: true }).catch(() => {});
 }
