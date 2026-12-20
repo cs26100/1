@@ -555,7 +555,7 @@ html, body {
   direction: ltr;
   scrollbar-width: thin;
   scrollbar-color: #444 black;
-  touch-action: none; 
+  touch-action: pan-x;
 }
 
 #main-svg {

@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // =====================================
-console.log('%c[wood-interface] v18 — preview cards + hover + state visuals + pinch-safe', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v19 — native 1-finger pan + pinch-safe', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
@@ -18,7 +18,6 @@ import {
 } from './ui-controls.js';
 import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
-// ---------- الامتدادات ----------
 const ALLOWED_EXTENSIONS = ['pdf','png','jpg','jpeg','webp','gif','heic','mp3','wav','m4a','aac','ogg','mp4','webm','pptx','ppt'];
 const IMAGE_EXTENSIONS = ['png','jpg','jpeg','webp','gif','heic'];
 const EXCLUDED_FILES = ['X.pdf'];
@@ -47,7 +46,6 @@ const getFileEmoji = (path) => {
     return '📎';
 };
 
-// ---------- حالة الملفات المحلية ----------
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const CONTENT_CACHE_NAME = 'semester-1-content';
 const BROWSER_CACHE_MIN_INTERVAL_MS = 500;
@@ -57,13 +55,11 @@ let _browserCachedFiles = null;
 let _browserCachedAt = 0;
 let _networkListenerSetup = false;
 
-// ✅ منع الـ hover الوهمي بعد اللمس
 let lastTouchAt = 0;
 if (typeof document !== 'undefined') {
     document.addEventListener('touchstart', () => { lastTouchAt = Date.now(); }, { passive: true, capture: true });
 }
 
-// ✅ حالة الهوفر الحالية لبطاقات الخشب
 let activeCardHover = null;
 
 function cleanupCardHover() {
@@ -99,15 +95,12 @@ function startCardHover(g, info) {
     const cx = x + width / 2;
     const cy = y + height / 2;
 
-    // 1) تكبير البطاقة
     g.setAttribute('transform', `translate(${cx} ${cy}) scale(1.12) translate(${-cx} ${-cy})`);
 
-    // 2) إخفاء النص الأصلي
     let nameLabelOpacity = null, nameBgOpacity = null;
     if (nameLabel) { nameLabelOpacity = nameLabel.style.opacity || '1'; nameLabel.style.opacity = '0'; }
     if (nameBg) { nameBgOpacity = nameBg.style.opacity || '1'; nameBg.style.opacity = '0'; }
 
-    // 3) Glow بلون الإطار
     const glowColor = (baseStroke && baseStroke !== 'none' && baseStroke !== 'rgba(255, 255, 255, 0.25)')
         ? baseStroke
         : '#ffca28';
@@ -124,7 +117,6 @@ function startCardHover(g, info) {
         if (frameRect) frameRect.style.stroke = glowColor;
     }, 100);
 
-    // 4) صندوق النص المكبّر (نفس شكل الخريطة)
     const zText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     zText.textContent = fullText;
     zText.setAttribute('x', cx);
@@ -174,7 +166,6 @@ function startCardHover(g, info) {
     };
 }
 
-// ---------- الشبكة ----------
 function ensureNetworkSetup() {
     if (_networkListenerSetup) return;
     _networkListenerSetup = true;
@@ -248,7 +239,6 @@ async function cleanStaleSWCache() {
     } catch (e) {}
 }
 
-// ---------- تحديث واجهة الخشب ----------
 export async function updateWoodInterface() {
     ensureNetworkSetup();
     cleanupCardHover();
@@ -323,7 +313,6 @@ export async function updateWoodInterface() {
         return;
     }
 
-    // Back button
     if (currentFolder === "") {
         backBtnText.textContent = "➡️ إلى الخريطة ➡️";
         if (!getCurrentNavigationState()) pushNavigationState(NAV_STATE.WOOD_VIEW, { folder: "" });
@@ -368,7 +357,7 @@ export async function updateWoodInterface() {
             if (!itemsMap.has(name)) {
                 const isDir = pathParts.length > 1 || item.type === 'tree';
                 const isValidFile = isSupportedFile(item.path);
-                const lowerName = name.toLowerCase(); // ✅ مرة واحدة بس
+                const lowerName = name.toLowerCase();
                 let isSubjectItem = false, mainSubject = null;
                 for (const subject of SUBJECT_FOLDERS) {
                     if (lowerName.startsWith(subject) || lowerName.includes(`-${subject}`) || lowerName.startsWith(subject + '-')) {
@@ -520,7 +509,6 @@ export async function updateWoodInterface() {
                     const fileArabic = autoTranslate(fileName);
                     return isInsideFolder && isValidFile && (normalizeArabic(fileName).includes(query) || normalizeArabic(fileArabic).includes(query));
                 }).length;
-                // ✅ اخفي الفولدرات الفاضية
                 if (filteredCount === 0) shouldDisplay = false;
             } else {
                 const arabicName = autoTranslate(cleanName);
@@ -528,7 +516,6 @@ export async function updateWoodInterface() {
             }
             if (!shouldDisplay) continue;
 
-            // ==================== مجلد ====================
             if (item.type === 'dir') {
                 const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
                 r.setAttribute("x", x); r.setAttribute("y", y);
@@ -560,7 +547,6 @@ export async function updateWoodInterface() {
                     fullText: `📁 (${filteredCount}) ${cleanName}`
                 };
 
-                let longPressTimer = null, longPressTriggered = false;
                 let touchStartTime = 0, touchStartX = 0, touchStartY = 0, touchMoved = false;
 
                 g.addEventListener('mouseover', (e) => {
@@ -573,18 +559,14 @@ export async function updateWoodInterface() {
                     cleanupCardHover();
                 });
                 g.addEventListener('touchstart', (e) => {
-                    if (e.touches.length > 1) { touchMoved = true; clearTimeout(longPressTimer); cleanupCardHover(); return; }
+                    if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
                     const touch = e.touches[0];
                     touchStartTime = Date.now();
                     touchStartX = touch?.clientX || 0;
                     touchStartY = touch?.clientY || 0;
-                    longPressTriggered = false;
                     touchMoved = false;
-                    longPressTimer = setTimeout(() => { longPressTriggered = true; }, 500);
-                    if (!document.body.classList.contains('disable-hover')) startCardHover(g, hoverInfo);
                 }, { passive: true });
                 g.addEventListener('touchmove', (e) => {
-                    clearTimeout(longPressTimer);
                     if (e.touches.length > 1) { touchMoved = true; cleanupCardHover(); return; }
                     const touch = e.touches[0];
                     if (touch) {
@@ -595,27 +577,20 @@ export async function updateWoodInterface() {
                 }, { passive: true });
                 g.addEventListener('touchend', (e) => {
                     if (e.touches.length > 0) return;
-                    clearTimeout(longPressTimer);
                     cleanupCardHover();
-                    if (!longPressTriggered && !touchMoved && Date.now() - touchStartTime < 500) {
+                    if (!touchMoved && Date.now() - touchStartTime < 500) {
                         e.stopPropagation();
                         if (e.cancelable) e.preventDefault();
                         resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                     }
                 });
-                g.addEventListener('touchcancel', () => {
-                    clearTimeout(longPressTimer);
-                    touchMoved = true;
-                    cleanupCardHover();
-                }, { passive: true });
+                g.addEventListener('touchcancel', () => { touchMoved = true; cleanupCardHover(); }, { passive: true });
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
                     cleanupCardHover();
                     resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                 });
             }
-
-            // ==================== ملف ====================
             else {
                 const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + '...' : cleanName;
                 const thumbUrl = getThumbUrl(item.path);
@@ -764,7 +739,6 @@ export async function updateWoodInterface() {
                         cleanupCardHover();
                         import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(item)).catch(() => {});
                     }, 500);
-                    if (!document.body.classList.contains('disable-hover')) startCardHover(g, hoverInfo);
                 }, { passive: true });
                 g.addEventListener('touchmove', (e) => {
                     clearTimeout(lpTimer);
@@ -806,7 +780,6 @@ export async function updateWoodInterface() {
         subjectIndex++;
     }
 
-    // No results
     if (itemsAdded === 0 && query !== '') {
         const noResultsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         noResultsGroup.setAttribute("class", "no-results-group");
@@ -929,7 +902,7 @@ export function initWoodUI() {
     setupBackButtonInSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
     setupSearchInput(updateWoodInterface);
     setupEyeToggleSystem();
-    setupNetCheckButton(); // ✅ زر فحص النت (الركن 0:0)
+    setupNetCheckButton();
 }
 
 export function goUpOneFolder() {
