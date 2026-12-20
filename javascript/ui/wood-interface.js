@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات
 // =====================================
-console.log('%c[wood-interface] v14 — images use smartOpen (like PDFs)', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v15 — all files as preview cards', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl } from '../core/utils.js';
@@ -35,6 +35,17 @@ const isSupportedFile = (path) => {
     return ALLOWED_EXTENSIONS.includes(path.split('.').pop().toLowerCase());
 };
 const isImageFile = (path) => IMAGE_EXTENSIONS.includes(path.split('.').pop().toLowerCase());
+
+// ✅ أيقونة لكل نوع
+const getFileEmoji = (path) => {
+    const ext = path.split('.').pop().toLowerCase();
+    if (IMAGE_EXTENSIONS.includes(ext)) return '🖼️';
+    if (['mp4', 'webm'].includes(ext)) return '🎬';
+    if (['mp3', 'wav', 'm4a', 'aac', 'ogg'].includes(ext)) return '🎧';
+    if (['pptx', 'ppt'].includes(ext)) return '📊';
+    if (ext === 'pdf') return '📄';
+    return '📎';
+};
 
 // ---------- حالة الملفات المحلية ----------
 const LOCAL_FILES_KEY = 'cs26_local_files';
@@ -148,7 +159,6 @@ export async function updateWoodInterface() {
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
     if (globalFileTree.length === 0 && query === '') {
-        // ... error UI (نفس السابق)
         const errorGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
         errorGroup.setAttribute("class", "api-error-group");
         errorGroup.style.cursor = "pointer";
@@ -272,9 +282,10 @@ export async function updateWoodInterface() {
     scrollContent.setAttribute("class", "wood-content-group");
     mainSvg.querySelectorAll('clipPath[id^="imgclip-"]').forEach(c => c.remove());
 
-    let yPosition = 250, fileRowCounter = 0, itemsAdded = 0, itemsOnPage = 0, pageIndex = 0;
+    let yPosition = 250, itemsAdded = 0, itemsOnPage = 0, pageIndex = 0;
     let maxItemsForPage = 9;
     const PAGE_WIDTH = 1024;
+    const defs = mainSvg.querySelector('defs');
 
     const addWoodBg = (index) => {
         const bg = document.createElementNS("http://www.w3.org/2000/svg", "image");
@@ -297,14 +308,53 @@ export async function updateWoodInterface() {
     let subjectIndex = 0;
     const subjectKeys = Object.keys(itemsBySubject);
 
+    // ✅ helper: يبني بطاقة معاينة (مجلدات / ملفات) بنفس التخطيط
+    const buildCardShell = (x, y, width, height) => {
+        const clipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
+        const clipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
+        clipPath.setAttribute("id", clipId);
+        const clipRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        clipRect.setAttribute("x", x); clipRect.setAttribute("y", y);
+        clipRect.setAttribute("width", width); clipRect.setAttribute("height", height);
+        clipRect.setAttribute("rx", "12");
+        clipPath.appendChild(clipRect);
+        if (defs) defs.appendChild(clipPath);
+
+        const bgRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        bgRect.setAttribute("x", x); bgRect.setAttribute("y", y);
+        bgRect.setAttribute("width", width); bgRect.setAttribute("height", height);
+        bgRect.setAttribute("rx", "12");
+        bgRect.setAttribute("clip-path", `url(#${clipId})`);
+        bgRect.style.fill = "#1a1a1a";
+
+        const frameRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        frameRect.setAttribute("x", x); frameRect.setAttribute("y", y);
+        frameRect.setAttribute("width", width); frameRect.setAttribute("height", height);
+        frameRect.setAttribute("rx", "12");
+        frameRect.setAttribute("clip-path", `url(#${clipId})`);
+        frameRect.style.fill = "none";
+        frameRect.style.stroke = "#ffca28";
+        frameRect.style.strokeWidth = "3";
+        frameRect.style.pointerEvents = "none";
+
+        const nameBg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        nameBg.setAttribute("x", x); nameBg.setAttribute("y", y + height - 32);
+        nameBg.setAttribute("width", width); nameBg.setAttribute("height", "32");
+        nameBg.setAttribute("clip-path", `url(#${clipId})`);
+        nameBg.style.fill = "rgba(0,0,0,0.78)";
+        nameBg.style.pointerEvents = "none";
+
+        return { clipId, bgRect, frameRect, nameBg };
+    };
+
     for (const subjectKey of subjectKeys) {
         const subjectItems = itemsBySubject[subjectKey];
         const isSubjectSection = subjectKey !== 'other';
 
         if (subjectIndex > 0 && itemsAdded > 0) {
             if (itemsOnPage >= maxItemsForPage || yPosition > 2200) {
-                pageIndex++; yPosition = (pageIndex === 0 ? 250 : 150);
-                fileRowCounter = 0; itemsOnPage = 0; maxItemsForPage = 11;
+                pageIndex++; yPosition = 150;
+                itemsOnPage = 0; maxItemsForPage = 11;
                 addWoodBg(pageIndex);
             }
             yPosition += 20;
@@ -316,30 +366,19 @@ export async function updateWoodInterface() {
             separatorLine.setAttribute("stroke-dasharray", "15,8"); separatorLine.setAttribute("opacity", "0.9");
             separatorLine.setAttribute("stroke-linecap", "round");
             scrollContent.appendChild(separatorLine);
-            yPosition += 40; fileRowCounter = 0;
+            yPosition += 40;
         }
 
         for (let i = 0; i < subjectItems.length; i++) {
             const item = subjectItems[i];
             const isImage = item.type === 'file' && isImageFile(item.path);
-            const isFullWidth = item.type === 'dir' || isImage;
 
-            if (isFullWidth && fileRowCounter > 0) {
-                if (fileRowCounter % 2 === 1) yPosition += 90;
-                fileRowCounter = 0;
-            }
-
-            let baseX, width, height;
-            if (item.type === 'dir') { baseX = 120; width = 780; height = 200; }
-            else if (isImage) { baseX = 120; width = 780; height = 200; }
-            else {
-                const isLeftColumn = fileRowCounter % 2 === 0;
-                baseX = isLeftColumn ? 120 : 550; width = 350; height = 70;
-            }
+            // ✅ كل العناصر بعرض كامل
+            const baseX = 120, width = 780, height = 200;
 
             if (itemsOnPage >= maxItemsForPage || (yPosition + height > 2454)) {
-                pageIndex++; yPosition = (pageIndex === 0 ? 250 : 150);
-                fileRowCounter = 0; itemsOnPage = 0; maxItemsForPage = 11;
+                pageIndex++; yPosition = 150;
+                itemsOnPage = 0; maxItemsForPage = 11;
                 addWoodBg(pageIndex);
             }
 
@@ -351,10 +390,12 @@ export async function updateWoodInterface() {
             g.style.cursor = "pointer";
 
             const cleanName = item.name.replace(/\.[^/.]+$/, "");
-            let shouldDisplay = true;
 
+            // ---- search filter ----
+            let shouldDisplay = true;
+            let filteredCount = 0;
             if (item.type === 'dir') {
-                const filteredCount = globalFileTree.filter(f => {
+                filteredCount = globalFileTree.filter(f => {
                     const isInsideFolder = f.path.startsWith(item.path + '/');
                     const isValidFile = isSupportedFile(f.path);
                     if (query === "") return isInsideFolder && isValidFile;
@@ -367,87 +408,157 @@ export async function updateWoodInterface() {
                 const arabicName = autoTranslate(cleanName);
                 if (query !== "" && !normalizeArabic(cleanName).includes(query) && !normalizeArabic(arabicName).includes(query)) shouldDisplay = false;
             }
-
             if (!shouldDisplay) continue;
 
-            if (isImage) {
-                const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
-                const imageUrl = `${RAW_CONTENT_BASE}${encodedPath}`;
-                const cardUrl = getThumbUrl(item.path) || imageUrl;
-                const isHeic = item.path.toLowerCase().endsWith('.heic');
-                const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + "..." : cleanName;
+            // ==================== مجلد ====================
+            if (item.type === 'dir') {
+                const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+                r.setAttribute("x", x); r.setAttribute("y", y);
+                r.setAttribute("width", width); r.setAttribute("height", height);
+                r.setAttribute("rx", "12"); r.setAttribute("class", "list-item");
+                r.style.fill = isSubjectSection ? "#8d6e63" : "#5d4037";
+                r.style.stroke = isSubjectSection ? "#ffcc00" : "#fff";
+                r.style.strokeWidth = isSubjectSection ? "3" : "2";
 
-                const imgClipId = "imgclip-" + Date.now() + "-" + Math.floor(Math.random() * 99999);
-                const imgClipPath = document.createElementNS("http://www.w3.org/2000/svg", "clipPath");
-                imgClipPath.setAttribute("id", imgClipId);
-                const imgClipRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                imgClipRect.setAttribute("x", x); imgClipRect.setAttribute("y", y);
-                imgClipRect.setAttribute("width", width); imgClipRect.setAttribute("height", height);
-                imgClipRect.setAttribute("rx", "12");
-                imgClipPath.appendChild(imgClipRect);
-                mainSvg.querySelector('defs').appendChild(imgClipPath);
+                const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                t.setAttribute("x", x + width / 2); t.setAttribute("y", y + height / 2 + 10);
+                t.setAttribute("text-anchor", "middle"); t.setAttribute("fill", "white");
+                t.style.fontWeight = "bold";
+                t.style.fontSize = "36px";
+                t.style.fontFamily = "Arial, sans-serif";
+                t.style.pointerEvents = "none";
+                const displayName = cleanName.length > 45 ? cleanName.substring(0, 42) + "..." : cleanName;
+                t.textContent = `📁 (${filteredCount}) ${displayName}`;
 
-                const bgRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                bgRect.setAttribute("x", x); bgRect.setAttribute("y", y);
-                bgRect.setAttribute("width", width); bgRect.setAttribute("height", height);
-                bgRect.setAttribute("rx", "12"); bgRect.setAttribute("clip-path", `url(#${imgClipId})`);
-                bgRect.style.fill = "#1a1a1a";
+                g.appendChild(r); g.appendChild(t);
 
-                const loadingText = document.createElementNS("http://www.w3.org/2000/svg", "text");
-                loadingText.setAttribute("x", x + width / 2); loadingText.setAttribute("y", y + height / 2);
-                loadingText.setAttribute("text-anchor", "middle"); loadingText.setAttribute("fill", "#888");
-                loadingText.style.fontSize = "18px"; loadingText.style.pointerEvents = "none";
-                loadingText.textContent = "⏳ جاري التحميل...";
-
-                const imgElement = document.createElementNS("http://www.w3.org/2000/svg", "image");
-                imgElement.setAttribute("x", x); imgElement.setAttribute("y", y);
-                imgElement.setAttribute("width", width); imgElement.setAttribute("height", height);
-                imgElement.setAttribute("preserveAspectRatio", "xMidYMid meet");
-                imgElement.setAttribute("clip-path", `url(#${imgClipId})`);
-                imgElement.style.pointerEvents = "none";
-
-                imgElement.addEventListener('load', () => loadingText.remove());
-                imgElement.addEventListener('error', () => {
-                    if (cardUrl !== imageUrl && imgElement.getAttribute("href") === cardUrl) {
-                        if (isHeic) {
-                            loadingText.textContent = "⚠️ معاينة غير مدعومة";
-                            loadingText.setAttribute("fill", "#ffca28");
-                            imgElement.remove();
-                        } else imgElement.setAttribute("href", imageUrl);
-                        return;
+                let longPressTimer = null, longPressTriggered = false, touchStartTime = 0;
+                g.addEventListener('touchstart', () => {
+                    touchStartTime = Date.now();
+                    longPressTriggered = false;
+                    longPressTimer = setTimeout(() => { longPressTriggered = true; }, 500);
+                }, { passive: true });
+                g.addEventListener('touchend', (e) => {
+                    clearTimeout(longPressTimer);
+                    if (!longPressTriggered && Date.now() - touchStartTime < 500) {
+                        e.stopPropagation();
+                        if (e.cancelable) e.preventDefault();
+                        resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
                     }
-                    loadingText.textContent = "⚠️ الصورة غير متاحة";
-                    loadingText.setAttribute("fill", "#ff4444");
-                    imgElement.remove();
                 });
-                imgElement.setAttribute("href", cardUrl);
+                g.addEventListener('touchmove', () => clearTimeout(longPressTimer), { passive: true });
+                g.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface();
+                });
+            }
 
-                const frameRect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                frameRect.setAttribute("x", x); frameRect.setAttribute("y", y);
-                frameRect.setAttribute("width", width); frameRect.setAttribute("height", height);
-                frameRect.setAttribute("rx", "12"); frameRect.setAttribute("clip-path", `url(#${imgClipId})`);
-                frameRect.style.fill = "none"; frameRect.style.stroke = "#ffca28"; frameRect.style.strokeWidth = "3";
-                frameRect.style.pointerEvents = "none";
+            // ==================== ملف (كل الأنواع) ====================
+            else {
+                const displayName = cleanName.length > 40 ? cleanName.substring(0, 37) + '...' : cleanName;
+                const thumbUrl = getThumbUrl(item.path);
+                const isHeic = item.path.toLowerCase().endsWith('.heic');
+                const emoji = getFileEmoji(item.path);
 
-                const nameBg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                nameBg.setAttribute("x", x); nameBg.setAttribute("y", y + height - 32);
-                nameBg.setAttribute("width", width); nameBg.setAttribute("height", "32");
-                nameBg.setAttribute("clip-path", `url(#${imgClipId})`);
-                nameBg.style.fill = "rgba(0,0,0,0.78)"; nameBg.style.pointerEvents = "none";
+                // fallback للصور فقط (raw URL) — HEIC مستثنى
+                let fallbackImageUrl = null;
+                if (isImage && !isHeic) {
+                    const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
+                    fallbackImageUrl = `${RAW_CONTENT_BASE}${encodedPath}`;
+                }
+                const cardUrl = thumbUrl || fallbackImageUrl;
 
+                const shell = buildCardShell(x, y, width, height);
+                const clipAttr = `url(#${shell.clipId})`;
+
+                // placeholder (إيموجي + نص) — يظهر لحد ما الصورة تحمّل أو لو مفيش thumb
+                const placeholderIcon = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                placeholderIcon.setAttribute("x", x + width / 2);
+                placeholderIcon.setAttribute("y", y + height / 2 - 10);
+                placeholderIcon.setAttribute("text-anchor", "middle");
+                placeholderIcon.setAttribute("fill", "#888");
+                placeholderIcon.style.fontSize = "56px";
+                placeholderIcon.style.dominantBaseline = "central";
+                placeholderIcon.style.pointerEvents = "none";
+                placeholderIcon.textContent = cardUrl ? "⏳" : emoji;
+
+                const placeholderText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                placeholderText.setAttribute("x", x + width / 2);
+                placeholderText.setAttribute("y", y + height / 2 + 45);
+                placeholderText.setAttribute("text-anchor", "middle");
+                placeholderText.setAttribute("fill", "#666");
+                placeholderText.style.fontSize = "14px";
+                placeholderText.style.pointerEvents = "none";
+                placeholderText.textContent = cardUrl ? "جاري التحميل..." : (isHeic ? "معاينة غير مدعومة" : "لا توجد معاينة");
+
+                // صورة المعاينة
+                let imgElement = null;
+                if (cardUrl) {
+                    imgElement = document.createElementNS("http://www.w3.org/2000/svg", "image");
+                    imgElement.setAttribute("x", x); imgElement.setAttribute("y", y);
+                    imgElement.setAttribute("width", width); imgElement.setAttribute("height", height);
+                    imgElement.setAttribute("preserveAspectRatio", "xMidYMid meet");
+                    imgElement.setAttribute("clip-path", clipAttr);
+                    imgElement.style.pointerEvents = "none";
+
+                    let usingThumb = !!thumbUrl;
+                    imgElement.addEventListener('load', () => {
+                        placeholderIcon.remove();
+                        placeholderText.remove();
+                    });
+                    imgElement.addEventListener('error', () => {
+                        if (usingThumb && fallbackImageUrl) {
+                            usingThumb = false;
+                            imgElement.setAttribute("href", fallbackImageUrl);
+                            return;
+                        }
+                        // فشل تام → placeholder
+                        imgElement.remove();
+                        imgElement = null;
+                        placeholderIcon.textContent = emoji;
+                        placeholderText.textContent = isHeic ? "معاينة غير مدعومة" : "لا توجد معاينة";
+                        placeholderText.setAttribute("fill", isHeic ? "#ffca28" : "#666");
+                    });
+                    imgElement.setAttribute("href", cardUrl);
+                }
+
+                // شريط الاسم السفلي
                 const nameLabel = document.createElementNS("http://www.w3.org/2000/svg", "text");
-                nameLabel.setAttribute("x", x + width / 2); nameLabel.setAttribute("y", y + height - 10);
-                nameLabel.setAttribute("text-anchor", "middle"); nameLabel.setAttribute("fill", "#fff");
-                nameLabel.style.fontSize = "16px"; nameLabel.style.fontWeight = "bold"; nameLabel.style.fontFamily = "Arial, sans-serif";
+                nameLabel.setAttribute("x", x + width / 2);
+                nameLabel.setAttribute("y", y + height - 10);
+                nameLabel.setAttribute("text-anchor", "middle");
+                nameLabel.setAttribute("fill", "#fff");
+                nameLabel.style.fontSize = "16px";
+                nameLabel.style.fontWeight = "bold";
+                nameLabel.style.fontFamily = "Arial, sans-serif";
                 nameLabel.style.pointerEvents = "none";
-                nameLabel.textContent = "🖼️ " + displayName;
+                nameLabel.textContent = `${emoji} ${displayName}`;
 
-                g.appendChild(bgRect); g.appendChild(loadingText); g.appendChild(imgElement);
-                g.appendChild(nameBg); g.appendChild(nameLabel); g.appendChild(frameRect);
+                // ✅ badge صغير للـ status (فوق يمين)
+                const downloaded = isFileDownloaded(item.path);
+                let statusBadge = null;
+                if (!downloaded) {
+                    statusBadge = document.createElementNS("http://www.w3.org/2000/svg", "text");
+                    statusBadge.setAttribute("x", x + width - 16);
+                    statusBadge.setAttribute("y", y + 32);
+                    statusBadge.setAttribute("text-anchor", "end");
+                    statusBadge.setAttribute("fill", isOnline ? "#ff9800" : "#666");
+                    statusBadge.style.fontSize = "20px";
+                    statusBadge.style.pointerEvents = "none";
+                    statusBadge.textContent = isOnline ? "🌐" : "🔒";
+                }
 
-                // ✅ زي PDF بالظبط: long-press = معاينة (showPDFPreview)، short-tap/click = smartOpen
+                g.appendChild(shell.bgRect);
+                g.appendChild(placeholderIcon);
+                g.appendChild(placeholderText);
+                if (imgElement) g.appendChild(imgElement);
+                g.appendChild(shell.nameBg);
+                g.appendChild(nameLabel);
+                g.appendChild(shell.frameRect);
+                if (statusBadge) g.appendChild(statusBadge);
+
+                // ✅ معالجات موحدة: long-press = preview، short-tap/click = smartOpen
                 let lpTimer = null, lpTriggered = false, tStart = 0;
-
                 g.addEventListener('touchstart', () => {
                     tStart = Date.now();
                     lpTriggered = false;
@@ -457,9 +568,7 @@ export async function updateWoodInterface() {
                         import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(item)).catch(() => {});
                     }, 500);
                 }, { passive: true });
-
                 g.addEventListener('touchmove', () => clearTimeout(lpTimer), { passive: true });
-
                 g.addEventListener('touchend', (e) => {
                     clearTimeout(lpTimer);
                     if (!lpTriggered && Date.now() - tStart < 500) {
@@ -468,100 +577,18 @@ export async function updateWoodInterface() {
                         smartOpen(item);
                     }
                 });
-
                 g.addEventListener('click', (e) => {
                     e.stopPropagation();
                     smartOpen(item);
-                });
-
-            } else {
-                // نفس الكود للملفات العادية (PDF وغيرها) — ما اتغيرش
-                const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                r.setAttribute("x", x); r.setAttribute("y", y);
-                r.setAttribute("width", width); r.setAttribute("height", height);
-                r.setAttribute("rx", "12"); r.setAttribute("class", "list-item");
-
-                let fileState = 'normal';
-                if (item.type === 'dir') {
-                    r.style.fill = isSubjectSection ? "#8d6e63" : "#5d4037";
-                    r.style.stroke = isSubjectSection ? "#ffcc00" : "#fff";
-                    r.style.strokeWidth = isSubjectSection ? "3" : "2";
-                } else {
-                    const downloaded = isFileDownloaded(item.path);
-                    r.style.fill = "rgba(0,0,0,0.85)";
-                    if (downloaded) { r.style.stroke = "#fff"; r.style.strokeWidth = "2.5"; }
-                    else if (!isOnline) { r.style.stroke = "rgba(255,255,255,0.25)"; r.style.strokeWidth = "1.5"; r.style.opacity = "0.4"; fileState = 'offline-unavailable'; }
-                    else { r.style.stroke = "#ff5555"; r.style.strokeWidth = "4"; fileState = 'online-warning'; }
-                }
-
-                const t = document.createElementNS("http://www.w3.org/2000/svg", "text");
-                t.setAttribute("x", x + (width / 2)); t.setAttribute("y", y + (height / 2) + 7);
-                t.setAttribute("text-anchor", "middle"); t.setAttribute("fill", "white");
-                t.style.fontWeight = "bold";
-                t.style.fontSize = item.type === 'dir' ? (height * 0.28) + "px" : "18px";
-                t.style.fontFamily = "Arial, sans-serif"; t.style.pointerEvents = "none";
-                if (fileState === 'offline-unavailable') t.style.opacity = "0.4";
-
-                if (item.type === 'dir') {
-                    const filteredCount = globalFileTree.filter(f => {
-                        const isInsideFolder = f.path.startsWith(item.path + '/');
-                        const isValidFile = isSupportedFile(f.path);
-                        if (query === "") return isInsideFolder && isValidFile;
-                        const fileName = f.path.split('/').pop().toLowerCase();
-                        const fileArabic = autoTranslate(fileName);
-                        return isInsideFolder && isValidFile && (normalizeArabic(fileName).includes(query) || normalizeArabic(fileArabic).includes(query));
-                    }).length;
-                    const displayName = cleanName.length > 45 ? cleanName.substring(0, 42) + "..." : cleanName;
-                    t.textContent = `📁 (${filteredCount}) ${displayName}`;
-                } else {
-                    let icon = "📄 ";
-                    const ext = item.path.split('.').pop().toLowerCase();
-                    if (['mp4', 'webm'].includes(ext)) icon = "🎬 ";
-                    else if (['mp3', 'wav', 'm4a', 'aac', 'ogg'].includes(ext)) icon = "🎧 ";
-                    else if (['pptx', 'ppt'].includes(ext)) icon = "📊 ";
-                    const displayName = cleanName.length > 25 ? cleanName.substring(0, 22) + "..." : cleanName;
-                    t.textContent = icon + displayName;
-                }
-
-                g.appendChild(r); g.appendChild(t);
-
-                let longPressTimer = null, longPressTriggered = false, touchStartTime = 0;
-                g.addEventListener('touchstart', () => {
-                    touchStartTime = Date.now();
-                    longPressTriggered = false;
-                    longPressTimer = setTimeout(() => {
-                        longPressTriggered = true;
-                        if (item.type === 'file') {
-                            if (navigator.vibrate) navigator.vibrate(50);
-                            import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(item));
-                        }
-                    }, 500);
-                }, { passive: true });
-                g.addEventListener('touchend', (e) => {
-                    clearTimeout(longPressTimer);
-                    if (!longPressTriggered && Date.now() - touchStartTime < 500) {
-                        e.stopPropagation();
-                        if (e.cancelable) e.preventDefault();
-                        if (item.type === 'dir') { resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface(); }
-                        else smartOpen(item);
-                    }
-                });
-                g.addEventListener('touchmove', () => clearTimeout(longPressTimer), { passive: true });
-                g.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (item.type === 'dir') { resetBrowserZoom(); setCurrentFolder(item.path); updateWoodInterface(); }
-                    else smartOpen(item);
                 });
             }
 
             scrollContent.appendChild(g);
             itemsAdded++; itemsOnPage++;
-            if (isFullWidth) { yPosition += height + (pageIndex === 0 ? 20 : 10); fileRowCounter = 0; }
-            else { fileRowCounter++; if (fileRowCounter % 2 === 0) yPosition += 90; }
+            yPosition += height + (pageIndex === 0 ? 20 : 10);
         }
 
         subjectIndex++;
-        if (fileRowCounter % 2 === 1) { yPosition += 90; fileRowCounter = 0; }
     }
 
     // No results
@@ -596,7 +623,6 @@ export async function updateWoodInterface() {
     mainSvg.dataset.woodCenterOffset = (pageIndex * PAGE_WIDTH).toString();
     updateDynamicSizes();
 
-    // التمرير السلس عند تغيير الصفحات — زي ما طلبت
     if (scrollContainer) {
         const prevPage = parseInt(scrollContainer.dataset.cs26Page || '-1', 10);
         const pagesChanged = prevPage >= 0 && prevPage !== pageIndex;
@@ -624,8 +650,6 @@ if (typeof window !== 'undefined') {
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) _browserCachedFiles = null; });
 }
-
-export function renderNameInput() {}
 
 export function updateWelcomeMessages() {
     const displayName = getDisplayName();

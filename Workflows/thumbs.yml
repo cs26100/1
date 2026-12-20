@@ -1,0 +1,52 @@
+name: Generate Thumbs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/*.pdf'
+      - '**/*.mp4'
+      - '**/*.webm'
+      - '**/*.pptx'
+      - '**/*.ppt'
+      - 'scripts/generate-thumbs.mjs'
+      - '.github/workflows/thumbs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  thumbs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils ffmpeg libreoffice
+
+      - name: Install sharp
+        run: npm install sharp --no-save
+
+      - name: Generate thumbs
+        run: node scripts/generate-thumbs.mjs
+
+      - name: Commit thumbs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add thumbs/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: regenerate thumbs [skip ci]"
+            git push
+          else
+            echo "No thumb changes"
+          fi
