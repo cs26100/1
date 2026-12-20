@@ -352,7 +352,6 @@ export function setupMouseWheelZoom() {
             svg.style.height = `${baseHeight * currentSvgZoom}px`;
         }
     });
-}
 
 export function resetSvgZoom() {
     currentSvgZoom = 1;
