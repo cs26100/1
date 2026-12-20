@@ -12,7 +12,7 @@ export const GROUP_DATA = {
 F: {
 maps: [
 {number: 1,image: 'image/F/01.webp',weeks: rng(1,11),template: F_MAP1_TEMPLATE},
-{number: 2,image: 'image/F/02.webp',weeks: rng(12, 13),template: F_MAP2_TEMPLATE}
+{number: 2,image: 'image/F/02.webp',weeks: rng(12, 14),template: F_MAP2_TEMPLATE}
 ],
 14:{
 sat:[{cls:"m ",href:"./X.pdf"},"x",{cls:"m l",href:"./Bio/Lecture/12_Genetic code.pdf"}],
