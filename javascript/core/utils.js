@@ -3,7 +3,10 @@
 // ====================================
 import { translationMap, RAW_CONTENT_BASE, THUMBS_DIR, SUBJECT_FOLDERS } from './config.js';
 import { thumbIndex, globalFileTree } from './state.js';
-
+export function resetBrowserZoomForOpen() {
+    resetBrowserZoom();
+    return false;
+}
 // ------------------------------
 // 1. HEX ID
 // ------------------------------
