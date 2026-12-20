@@ -18,7 +18,7 @@ export const MAX_CLOUD_SCORES = 5;
 const MANUAL_LEADERBOARD = [
     { name: "جورج رضا", score: 397 },
     { name: "محى", score: 0 },
-    { name: "داود", score: 0 },
+    { name: "داود", score: 999 },
     { name: "عبدالرحمن", score: 0 },
     { name: "كيرو", score: 0 }
 ];
