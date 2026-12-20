@@ -25,6 +25,7 @@ let lastRefreshRequest = 0;
 let bootMode = 'normal';
 let loadSessionId = 0;
 let lastUserInteractionAt = Date.now();
+let _treeFromLocalonly = false;
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
@@ -69,8 +70,8 @@ function buildTreeFromLocalFiles() {
 
 // ---------- الجلب ----------
 export function fetchGlobalTree({ force = false } = {}) {
+    if (_treeFromLocalOnly) force = true;
     if (globalFileTree.length > 0 && !force) return Promise.resolve({ ok: true, changed: false });
-
     if (!force) {
         const cached = getCachedTree();
         if (cached) {
@@ -91,19 +92,21 @@ export function fetchGlobalTree({ force = false } = {}) {
         treePromise = loadGlobalTree().finally(() => { treePromise = null; });
     }
 
-    return treePromise.then(result => {
-        if (globalFileTree.length === 0 && (!result || !result.ok)) {
-            const localTree = buildTreeFromLocalFiles();
-            if (localTree.length > 0) {
-                setGlobalFileTree(localTree);
-                console.log(`📁 عرض ${localTree.length} ملف من الجهاز (بدون نت)`);
-            }
+  return treePromise.then(result => {
+    if (globalFileTree.length === 0 && (!result || !result.ok)) {
+        const localTree = buildTreeFromLocalFiles();
+        if (localTree.length > 0) {
+            setGlobalFileTree(localTree);
+            _treeFromLocalOnly = true; // ✅
+            console.log(`📁 عرض ${localTree.length} ملف من الجهاز (بدون نت)`);
         }
-        return result || { ok: false, changed: false };
-    });
+    }
+    return result || { ok: false, changed: false };
+});
 }
 
 export function refreshGlobalTree() {
+    _treeFromLocalOnly = false;
     treePromise = null;
     setGlobalFileTree([]);
     try { localStorage.removeItem(TREE_CACHE_KEY); } catch (e) { }
@@ -260,7 +263,15 @@ export async function initializeGroup(groupLetter) {
 export async function initializeGroupFast(groupLetter) {
     const cachedTree = getCachedTree();
     const localFiles = buildTreeFromLocalFiles();
-
+// داخل initializeGroupFast:
+if (cachedTree) {
+    setGlobalFileTree(cachedTree);
+    _treeFromLocalOnly = false;
+} else if (localFiles.length > 0) {
+    setGlobalFileTree(localFiles);
+    _treeFromLocalOnly = true; // ✅
+    console.log(`📁 الشجرة من الملفات المحلية (${localFiles.length} ملف)`);
+}
     if (!cachedTree && localFiles.length === 0) {
         console.log('🐢 مفيش كاش — التحميل العادي');
         return false;
@@ -318,6 +329,8 @@ export async function initializeGroupFast(groupLetter) {
 
 // ---------- المزامنة الصامتة ----------
 function scheduleBackgroundSync(groupLetter) {
+const last = parseInt(localStorage.getItem(SYNC_LAST_KEY) || '0', 10);
+if (!_treeFromLocalOnly && Date.now() - last < SYNC_MIN_INTERVAL_MS) return;
     const run = async () => {
         try {
             // ✅ throttle: مرة واحدة كل ساعة
