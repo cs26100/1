@@ -191,15 +191,15 @@ export function setupNetCheckButton() {
             rect.style.stroke = '#a5d6a7';
             rect.style.strokeWidth = '2';
             if (icon) icon.textContent = '🌐';
-            label.textContent = 'متصل';
+            label.textContent = 'ON';
             label.style.fill = '#ffffff';
             if (hint) hint.textContent = 'اضغط للفحص';
         } else {
             rect.style.fill = '#b71c1c';
             rect.style.stroke = '#ff8a80';
             rect.style.strokeWidth = '2';
-            if (icon) icon.textContent = '🔒';
-            label.textContent = 'لا نت';
+            if (icon) icon.textContent = '❌️🌐';
+            label.textContent = 'OFF';
             label.style.fill = '#ffffff';
             if (hint) hint.textContent = 'اضغط للفحص';
         }
