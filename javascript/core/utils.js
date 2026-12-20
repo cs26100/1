@@ -202,7 +202,7 @@ export function wrapText(el, maxW) {
 }
 
 // ------------------------------
-// 7. زوم الخريطة + Pan (ماوس/Trackpad)
+// 7. زوم الخريطة + Pan (ماوس/Trackpad/لمس)
 // ------------------------------
 let currentSvgZoom = 1;
 const MIN_SVG_ZOOM = 1;      // ✅ ممنوع الزوم أقل من 1 (مفيش فراغ أسود تحت)
@@ -215,11 +215,21 @@ export function setupMouseWheelZoom() {
     if (container.dataset.zoomWired === '1') return;
     container.dataset.zoomWired = '1';
 
+    const scrollInstant = (left, top) => {
+        if (typeof left === 'number') container.scrollLeft = left;
+        if (typeof top === 'number') container.scrollTop = top;
+    };
+
     const applyZoom = (newZoom, immediate = false) => {
-        currentSvgZoom = Math.max(0.5, Math.min(4, newZoom));
+        currentSvgZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, newZoom));
         const baseHeight = container.clientHeight || 2454;
         svg.style.transition = immediate ? 'none' : 'height 0.1s ease-out';
         svg.style.height = `${baseHeight * currentSvgZoom}px`;
+
+        // ✅ لما نكبّر: نسمح بالسكرول الرأسي، ولما نرجع 1: نخفيه
+        const zoomed = currentSvgZoom > MIN_SVG_ZOOM + 0.001;
+        container.style.overflowY = zoomed ? 'auto' : 'hidden';
+        if (!zoomed) container.scrollTop = 0;
     };
 
     // ==================== عجلة الماوس / التاتش باد ====================
@@ -228,15 +238,26 @@ export function setupMouseWheelZoom() {
         if (e.deltaMode === 1) { dy *= 16; dx *= 16; }
         else if (e.deltaMode === 2) { dy *= 100; dx *= 100; }
 
+        // Ctrl + عجلة / Pinch على التاتش باد → زوم
         if (e.ctrlKey) {
             e.preventDefault();
             applyZoom(currentSvgZoom - dy * 0.0012, false);
             return;
         }
 
-        if (Math.abs(dy) > Math.abs(dx)) {
-            e.preventDefault();
-            container.scrollLeft += dy;
+        const zoomed = currentSvgZoom > MIN_SVG_ZOOM + 0.001;
+        if (zoomed) {
+            // مكبّر: عجلة رأسية = سكرول رأسي، أفقية = طبيعي
+            if (Math.abs(dy) > Math.abs(dx)) {
+                e.preventDefault();
+                scrollInstant(container.scrollLeft, container.scrollTop + dy);
+            }
+        } else {
+            // 1x: عجلة رأسية = تمرير أفقي للخريطة
+            if (Math.abs(dy) > Math.abs(dx)) {
+                e.preventDefault();
+                container.scrollLeft += dy;
+            }
         }
     }, { passive: false });
 
@@ -274,7 +295,6 @@ export function setupMouseWheelZoom() {
     };
     container.addEventListener('touchend', endPinch, { passive: true });
     container.addEventListener('touchcancel', () => { pinchActive = false; }, { passive: true });
-}
 
     // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
     const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
@@ -295,11 +315,14 @@ export function setupMouseWheelZoom() {
         if (lastX < rect.left + EDGE) sx = ((rect.left + EDGE - lastX) / EDGE) * EDGE_MAX_STEP;
         else if (lastX > rect.right - EDGE) sx = -(((lastX - (rect.right - EDGE)) / EDGE) * EDGE_MAX_STEP);
 
-        if (lastY < rect.top + EDGE) sy = ((rect.top + EDGE - lastY) / EDGE) * EDGE_MAX_STEP;
-        else if (lastY > rect.bottom - EDGE) sy = -(((lastY - (rect.bottom - EDGE)) / EDGE) * EDGE_MAX_STEP);
+        const canScrollY = container.style.overflowY !== 'hidden' && container.scrollHeight > container.clientHeight;
+        if (canScrollY) {
+            if (lastY < rect.top + EDGE) sy = ((rect.top + EDGE - lastY) / EDGE) * EDGE_MAX_STEP;
+            else if (lastY > rect.bottom - EDGE) sy = -(((lastY - (rect.bottom - EDGE)) / EDGE) * EDGE_MAX_STEP);
+        }
 
         if (sx !== 0 || sy !== 0) {
-            scrollInstant(container.scrollLeft + sx, container.scrollTop + sy);
+            scrollInstant(container.scrollLeft + sx, canScrollY ? container.scrollTop + sy : container.scrollTop);
         }
         edgeRaf = requestAnimationFrame(edgeLoop);
     };
@@ -308,7 +331,6 @@ export function setupMouseWheelZoom() {
         if (e.pointerType !== 'mouse' || e.button !== 0) return;
         if (e.target.closest && e.target.closest(INTERACTIVE_SEL)) return;
 
-        // متبدأش Pan لو المستخدم ماسك سكرول بار native
         const rect = container.getBoundingClientRect();
         const inScrollbarX = (e.clientX - rect.left) >= container.clientWidth;
         const inScrollbarY = (e.clientY - rect.top) >= container.clientHeight;
@@ -352,6 +374,7 @@ export function setupMouseWheelZoom() {
             svg.style.height = `${baseHeight * currentSvgZoom}px`;
         }
     });
+}
 
 export function resetSvgZoom() {
     currentSvgZoom = 1;
@@ -379,7 +402,6 @@ function lockBrowserViewport() {
     if (vp && vp.content !== VIEWPORT_LOCKED) vp.content = VIEWPORT_LOCKED;
 }
 
-// متوافقة مع أي كود قديم بينادي عليها — تفضل مقفولة
 export function unlockBrowserZoom() {
     lockBrowserViewport();
 }
@@ -391,7 +413,6 @@ export function resetBrowserZoom() {
     }
 }
 
-// pdf-viewer.js بيستوردها — نرجع false ونقفل الزوم
 export function resetBrowserZoomForOpen() {
     resetBrowserZoom();
     return false;
@@ -404,7 +425,6 @@ export function restoreZoomAfterReturn() {
     }
 }
 
-// قفل فوري + منع الإيماءات
 lockBrowserViewport();
 if (typeof document !== 'undefined') {
     const preventGesture = (e) => { e.preventDefault(); };
@@ -412,12 +432,12 @@ if (typeof document !== 'undefined') {
     document.addEventListener('gesturechange', preventGesture, { passive: false });
     document.addEventListener('gestureend', preventGesture, { passive: false });
 
-    // منع pinch-to-zoom باللمس المتعدد
+    // منع pinch-to-zoom الأصلي للمتصفح (زوم الخريطة بيتعامل معاه في setupMouseWheelZoom)
     document.addEventListener('touchmove', (e) => {
         if (e.touches && e.touches.length > 1) e.preventDefault();
     }, { passive: false });
 
-    // منع Ctrl+wheel اللي بيكبّر صفحة المتصفح (زوم الخريطة بيتعامل معاه في setupMouseWheelZoom)
+    // منع Ctrl+wheel الأصلي للمتصفح
     document.addEventListener('wheel', (e) => {
         if (e.ctrlKey) e.preventDefault();
     }, { passive: false });
