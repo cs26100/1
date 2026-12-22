@@ -15,6 +15,7 @@ maps: [
 {number: 2,image: 'image/F/02.webp',weeks: rng(12, 14),template: F_MAP2_TEMPLATE}
 ],
 14:{
+tue:["x","x",{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"}],
 sun:["x","x","x"],
 sat:[{cls:"m ",href:"./X.pdf"},"x",{cls:"m l",href:"./Bio/Lecture/12_Genetic code.pdf"}],
 },13:{
