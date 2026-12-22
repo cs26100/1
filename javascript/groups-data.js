@@ -18,7 +18,7 @@ maps: [
 sun:["x","x","x"],
 sat:[{cls:"m ",href:"./X.pdf"},"x",{cls:"m l",href:"./Bio/Lecture/12_Genetic code.pdf"}],
 },13:{
-tue:[{cls:"m s",href:"./X.pdf"},"x",{cls:"m s",href:"./X.pdf"},"x"],
+tue:[{cls:"m s",href:"./Precalculus/Lecture/08_The binomial theorem.pdf"},"x",{cls:"m s",href:"./X.pdf"},"x"],
 sun:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Business/Lecture/09_Leader ship and Decision Making.pdf"},"x"],
 sat:[{cls:"m ",href:"./X.pdf"},"x","x"],
 },
@@ -46,7 +46,7 @@ sun:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./IS/Lecture/E.-commerce.pdf"},{
 sat:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Bio/Lecture/06_Proteins.pdf"},{cls:"m s",href:"./Bio/Section/Carbohydrates.pdf"}],
 },
 8:{
-wed:[{cls:"m l",href:"./Precalculus/Lecture/06_Matrix.pdf"},{cls:"m l",href:"./CCS/Lecture/c_overview-am.pdf"}],
+wed:[{cls:"m l",href:"./Precalculus/Lecture/06_Matrix.pdf"},{cls:"m l",href:"./Computing/Lecture/c_overview-am.pdf"}],
 tue:[{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"},"x"],
 sun:[{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"}],
 sat:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Bio/Lecture/05_A-Transport.pdf"},{cls:"m ",href:"./X.pdf"}],
@@ -55,7 +55,7 @@ sat:[{cls:"m ",href:"./X.pdf"},{cls:"m l",href:"./Bio/Lecture/05_A-Transport.pdf
 sat:[{cls:"m ",href:"./X.pdf"},"x","x"],
 sun:["x","x","x"],
 tue:["x","x","x","x"],
-wed:["x",{cls:"m l",href:"./CCS/Lecture/ProblemSolving.pdf"}],
+wed:["x",{cls:"m l",href:"./Computing/Lecture/ProblemSolving.pdf"}],
 },
 6:{
 sat:[{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"},{cls:"m ",href:"./X.pdf"}],
