@@ -17,8 +17,8 @@ export const MAX_CLOUD_SCORES = 5;
 // لـ Formspree كـ beacon للمراجعة، وأدمن الموقع بيحدّث القائمة دي يدوياً.
 const MANUAL_LEADERBOARD = [
     { name: "جورج رضا", score: 397 },
-    { name: "محى", score: 0 },
-    { name: "داود", score: 999 },
+    { name: "محى", score: 49 },
+    { name: "داود", score: 0 },
     { name: "عبدالرحمن", score: 0 },
     { name: "كيرو", score: 0 }
 ];
