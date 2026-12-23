@@ -15,7 +15,7 @@ maps: [
 {number: 2,image: 'image/F/02.webp',weeks: rng(12, 14),template: F_MAP2_TEMPLATE}
 ],
 14:{
-wed:["x",{cls:"m l",href:"./Computing/Lecture/12_Fanction.pdf"}],
+wed:["x",{cls:"m l",href:"./Computing/Lecture/12_Function.pdf"}],
 tue:["x","x","o","o"],
 sun:["x","x","x"],
 sat:["o","x",{cls:"m l",href:"./Bio/Lecture/12_Genetic code.pdf"}],
