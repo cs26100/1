@@ -15,7 +15,9 @@ maps: [
 {number: 2,image: 'image/F/02.webp',weeks: rng(12, 14),template: F_MAP2_TEMPLATE}
 ],
 15:{
-sat:["","","x"] 
+sat:["","","x"],
+sun:["x"],
+tue:["x","x"],
 },14:{
 wed:["x",{cls:"m l",href:"./Computing/Lecture/12_Function.pdf"}],
 tue:["x","x","o","o"],
