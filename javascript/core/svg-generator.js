@@ -3,10 +3,30 @@ import { getMapForWeek } from './config.js';
 
 const DEFAULT_SLOT_CLASS = 'o';
 
+// ✅ هل الرابط placeholder فاضي؟ (# / فارغ / X.pdf)
+function isPlaceholder(href) {
+  if (!href) return true;
+  let h = String(href).trim();
+  if (h === '#') return true;
+  try { h = decodeURIComponent(h); } catch (e) {}
+  h = h.split('#')[0].split('?')[0].replace(/^(\.?\/)+/, '').trim();
+  return /(^|\/)x\.pdf$/i.test(h);
+}
+
 function getAttrs(item) {
   if (item == null) return { cls: DEFAULT_SLOT_CLASS, href: '' };
-  if (typeof item === 'string') return { cls: item || DEFAULT_SLOT_CLASS, href: '' };
-  return { cls: item.cls || DEFAULT_SLOT_CLASS, href: item.href || '' };
+
+  if (typeof item === 'string') {
+    // ✅ الاختصار: "o" = {cls:"m ",href:"./X.pdf"}
+    if (item === 'o' || item === 'O') {
+      return { cls: 'm ', href: './X.pdf' };
+    }
+    return { cls: item || DEFAULT_SLOT_CLASS, href: '' };
+  }
+
+  const cls = item.cls || DEFAULT_SLOT_CLASS;
+  const href = isPlaceholder(item.href) ? '' : (item.href || '');
+  return { cls, href };
 }
 
 function rect(x, y, w, h, cls, href) {
