@@ -150,7 +150,7 @@ function _applyCardGeom(el, p, scale, minX) {
     el.style.top    = (p.y * scale) + 'px';
     el.style.width  = (p.w * scale) + 'px';
     el.style.height = (p.h * scale) + 'px';
-    el.style.fontSize = (p.h * scale) + 'px';
+    el.style.fontSize = (p.h * scale * 0.7) + 'px';
 }
 
 function _buildFolderCard(p, scale, minX) {
