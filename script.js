@@ -223,7 +223,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         schedulePeriodicSwUpdate();
-              schedulePeriodicSwUpdate();
 
         // 🆕 PWA shortcuts: ?action=search | ?action=update
         try {
