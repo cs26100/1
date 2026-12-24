@@ -21,7 +21,7 @@ import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
 const ALLOWED_EXTENSIONS = ['pdf','png','jpg','jpeg','webp','gif','heic','mp3','wav','m4a','aac','ogg','mp4','webm','pptx','ppt'];
 const IMAGE_EXTENSIONS = ['png','jpg','jpeg','webp','gif','heic'];
-const EXCLUDED_FILES = ['X.pdf'];
+const EXCLUDED_FILES = ['X.pdf','icons'];
 
 const isExcludedFile = (path) => {
     const normalizedPath = path.replace(/^\.\//, '').toLowerCase();
@@ -155,7 +155,7 @@ function _applyCardGeom(el, p, scale, minX) {
     el.style.top    = (p.y * scale) + 'px';
     el.style.width  = (p.w * scale) + 'px';
     el.style.height = (p.h * scale) + 'px';
-    el.style.fontSize = (p.h * scale) + 'px';
+    el.style.fontSize = (p.h * scale * 0.7) + 'px';
 }
 
 function _buildFolderCard(p, scale, minX) {
