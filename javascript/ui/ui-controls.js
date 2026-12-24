@@ -222,10 +222,10 @@ export function setupNetCheckButton() {
 }
 
 // ============================================
-// 🆕 Fixed controls hover:
+// 🆕 Fixed controls hover (v2 — skip transform if can't scale up)
 //   - hover on one → hide siblings
-//   - hovered button moves to center of controls area + scales to fit ≤800×200
-//   - hover persists ONLY while cursor stays over original (unscaled) button area
+//   - if scale > 1 → move to center + scale to fit ≤800×200
+//   - if scale ≤ 1 (back-btn 800×70, net-check 92×216) → keep position & size
 // ============================================
 let fixedControlsHoverWired = false;
 
@@ -234,11 +234,12 @@ export function setupFixedControlsHover() {
     if (!layer || fixedControlsHoverWired) return;
     fixedControlsHoverWired = true;
 
-    // center of the fixed-controls layout (viewBox x center; y mid of 14..230)
     const TARGET_CX = 512;
     const TARGET_CY = 122;
     const MAX_W = 800;
     const MAX_H = 200;
+    // لو scale ≤ 1.02 يعني الزر مش هيكبر → نسيب مكانه ومقاسه ثابتين
+    const SCALE_THRESHOLD = 1.02;
 
     const buttons = Array.from(layer.children).filter(
         el => el.tagName === 'g' && el.classList.contains('fc-btn')
@@ -256,6 +257,10 @@ export function setupFixedControlsHover() {
         const cx = bbox.x + bbox.width / 2;
         const cy = bbox.y + bbox.height / 2;
         const scale = Math.min(MAX_W / bbox.width, MAX_H / bbox.height);
+
+        // ✅ الزر مش هيكبر (مثلاً back-btn 800×70 أو net-check 92×216) → سيب مكانه ثابت
+        if (scale <= SCALE_THRESHOLD) return;
+
         const dx = TARGET_CX - cx;
         const dy = TARGET_CY - cy;
 
@@ -288,7 +293,6 @@ export function setupFixedControlsHover() {
         });
     });
 
-    // safety
     layer.addEventListener('mouseleave', () => {
         if (active) cleanup();
     });
