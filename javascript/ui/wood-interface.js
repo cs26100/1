@@ -12,6 +12,8 @@ import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '.
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
 import { isNativeApp } from '../features/sync-local.js';
 import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
+import {setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,setupNetCheckButton, setupFixedControlsHover
+} from './ui-controls.js';
 import {
     setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,
     setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,
@@ -739,10 +741,11 @@ export function initWoodUI() {
     setupResetButton();
     setupMoveToggleButton();
     setupSearchIcon();
-    setupBackButtonInSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
+    setupBackButtonForSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
     setupSearchInput(updateWoodInterface);
     setupEyeToggleSystem();
     setupNetCheckButton();
+    setupFixedControlsHover();   // ⬅️ NEW
 }
 
 export function goUpOneFolder() {

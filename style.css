@@ -525,7 +525,7 @@ input:checked + .slider:before { transform: translateX(18px); }
   transform: scale(1.15); background-color: rgba(0, 0, 0, 1);
 }
 
-/* [008] الأزرار الثابتة + hover 3x */
+/* [008] الأزرار الثابتة */
 #fixed-controls-layer { z-index: 3; pointer-events: none; }
 
 #reset-btn, #change-group-btn, #back-button-group, #preload-btn {
@@ -553,15 +553,29 @@ input:checked + .slider:before { transform: translateX(18px); }
 #reset-btn:hover rect, #change-group-btn:hover rect,
 #preload-btn:hover rect, #back-button-group:hover #back-btn { fill: #1a1a1a; }
 
-/* 🆕 hover 3x للأزرار السبعة */
-#fixed-controls-layer > g {
+/* 🆕 Fixed controls hover: hide siblings + center + scale active */
+#fixed-controls-layer > .fc-btn {
+  transition: opacity 0.15s ease;
+}
+#fixed-controls-layer .fc-hit {
+  fill: transparent !important;
+  stroke: none !important;
+  filter: none !important;
+  pointer-events: all;
+}
+#fixed-controls-layer .fc-visual,
+#fixed-controls-layer .fc-visual * {
+  pointer-events: none !important;
+}
+#fixed-controls-layer .fc-visual {
   transform-box: fill-box;
   transform-origin: center center;
-  transition: transform 0.2s ease;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-#fixed-controls-layer > g:hover {
-  transform: scale(3);
-  z-index: 100;
+#fixed-controls-layer.fc-hovering > .fc-btn:not(.fc-active) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* [009] Utilities */
@@ -741,7 +755,7 @@ body.disable-hover .group-btn:hover .group-letter {
 }
 
 /* ============================================
-   زرّين التحديث + 🆕 ألوان حسب النظام
+   زرّين التحديث + ألوان حسب النظام
    ============================================ */
 #update-btn, #app-btn { cursor: pointer; pointer-events: auto; }
 #update-btn rect, #app-btn rect {
@@ -905,13 +919,13 @@ body:not(.search-is-open) #js-toggle-container { display: none !important; }
   font-family: 'Segoe UI', Arial, sans-serif;
 }
 
-/* Hover rainbow — ديسكتوب أو ماوس خارجي */
+/* 🆕 Hover: scale صغير + glow فقط — بدون تغيير اللون/النص */
 @media (any-hover: hover) and (any-pointer: fine) {
   .wood-card {
     transition: transform 0.15s ease;
   }
   .wood-card:hover {
-    transform: scale(1.12);
+    transform: scale(1.06);
     animation: wood-rainbow-glow 3.6s linear infinite;
     z-index: 10;
   }
@@ -920,20 +934,6 @@ body:not(.search-is-open) #js-toggle-container { display: none !important; }
   }
   .wood-card-folder:hover {
     animation: wood-rainbow-glow 3.6s linear infinite;
-  }
-  .wood-card:hover::after {
-    content: attr(data-fulltext);
-    position: absolute;
-    top: 0; right: 0; bottom: 0; left: 0;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(0, 0, 0, 0.94); color: #fff;
-    font-size: 0.15em; font-weight: bold;
-    font-family: 'Segoe UI', Arial, sans-serif;
-    text-align: center; padding: 0.4em 0.5em; border-radius: 12px;
-    direction: rtl; overflow: hidden; line-height: 1.25;
-    z-index: 20; pointer-events: none;
-    word-break: break-word;
-    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   }
 }
 
@@ -951,9 +951,9 @@ body:not(.search-is-open) #js-toggle-container { display: none !important; }
   50%      { filter: drop-shadow(0 0 22px rgba(255, 85, 85, 1)); }
 }
 
-/* 📱 Touch hover — long-press على الموبايل */
+/* 📱 Touch hover — long-press على الموبايل (بدون tooltip) */
 .wood-card.touch-hover {
-  transform: scale(1.12);
+  transform: scale(1.06);
   animation: wood-rainbow-glow 3.6s linear infinite;
   z-index: 10;
 }
@@ -962,20 +962,6 @@ body:not(.search-is-open) #js-toggle-container { display: none !important; }
 }
 .wood-card-folder.touch-hover {
   animation: wood-rainbow-glow 3.6s linear infinite;
-}
-.wood-card.touch-hover::after {
-  content: attr(data-fulltext);
-  position: absolute;
-  top: 0; right: 0; bottom: 0; left: 0;
-  display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.94); color: #fff;
-  font-size: 0.15em; font-weight: bold;
-  font-family: 'Segoe UI', Arial, sans-serif;
-  text-align: center; padding: 0.4em 0.5em; border-radius: 12px;
-  direction: rtl; overflow: hidden; line-height: 1.25;
-  z-index: 20; pointer-events: none;
-  word-break: break-word;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
 .wood-msg-layer {

@@ -220,3 +220,76 @@ export function setupNetCheckButton() {
         applyState(ok ? 'online' : 'offline');
     });
 }
+
+// ============================================
+// 🆕 Fixed controls hover:
+//   - hover on one → hide siblings
+//   - hovered button moves to center of controls area + scales to fit ≤800×200
+//   - hover persists ONLY while cursor stays over original (unscaled) button area
+// ============================================
+let fixedControlsHoverWired = false;
+
+export function setupFixedControlsHover() {
+    const layer = document.getElementById('fixed-controls-layer');
+    if (!layer || fixedControlsHoverWired) return;
+    fixedControlsHoverWired = true;
+
+    // center of the fixed-controls layout (viewBox x center; y mid of 14..230)
+    const TARGET_CX = 512;
+    const TARGET_CY = 122;
+    const MAX_W = 800;
+    const MAX_H = 200;
+
+    const buttons = Array.from(layer.children).filter(
+        el => el.tagName === 'g' && el.classList.contains('fc-btn')
+    );
+
+    let active = null;
+
+    const applyTransform = (btn) => {
+        const visual = btn.querySelector('.fc-visual');
+        if (!visual) return;
+        let bbox;
+        try { bbox = visual.getBBox(); } catch (e) { return; }
+        if (!bbox || !bbox.width || !bbox.height) return;
+
+        const cx = bbox.x + bbox.width / 2;
+        const cy = bbox.y + bbox.height / 2;
+        const scale = Math.min(MAX_W / bbox.width, MAX_H / bbox.height);
+        const dx = TARGET_CX - cx;
+        const dy = TARGET_CY - cy;
+
+        visual.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+    };
+
+    const cleanup = () => {
+        if (!active) return;
+        const visual = active.querySelector('.fc-visual');
+        if (visual) visual.style.transform = '';
+        active.classList.remove('fc-active');
+        active = null;
+        layer.classList.remove('fc-hovering');
+    };
+
+    buttons.forEach(btn => {
+        btn.addEventListener('mouseenter', () => {
+            if (active === btn) return;
+            if (active) cleanup();
+            active = btn;
+            layer.classList.add('fc-hovering');
+            btn.classList.add('fc-active');
+            applyTransform(btn);
+        });
+        btn.addEventListener('mouseleave', () => {
+            if (active === btn) cleanup();
+        });
+        btn.addEventListener('click', () => {
+            if (active === btn) cleanup();
+        });
+    });
+
+    // safety
+    layer.addEventListener('mouseleave', () => {
+        if (active) cleanup();
+    });
+}
