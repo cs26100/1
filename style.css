@@ -1794,36 +1794,31 @@ body:not(.search-is-open) #js-toggle-container {
   direction: rtl;
   line-height: 1.15;
   font-family: 'Segoe UI', Arial, sans-serif;
-}
+};
 
 @media (any-hover: hover) and (any-pointer: fine) {
   .wood-card {
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    transition: transform 0.18s ease;
   }
 
+  /* scale 1.12 زي القديم + rainbow glow متحرك */
   .wood-card:hover {
-    transform: scale(1.06);
-    box-shadow:
-      inset 0 0 0 3px #ffca28,
-      0 0 30px rgba(255, 202, 40, 0.8),
-      0 8px 20px rgba(0, 0, 0, 0.6);
+    transform: scale(1.12);
+    animation: wood-rainbow-glow 2s linear infinite;
     z-index: 10;
   }
 
+  /* not-downloaded: نبضة أحمر (مش rainbow) */
   .wood-card.is-not-downloaded:hover {
-    box-shadow:
-      inset 0 0 0 10px #ff5555,
-      0 0 30px rgba(255, 85, 85, 0.85),
-      0 8px 20px rgba(0, 0, 0, 0.6);
+    animation: wood-red-glow 1.4s ease-in-out infinite;
   }
 
+  /* الفولدرات: rainbow glow زي الملفات */
   .wood-card-folder:hover {
-    box-shadow:
-      inset 0 0 0 3px #ffcc00,
-      0 0 30px rgba(255, 204, 0, 0.85),
-      0 8px 20px rgba(0, 0, 0, 0.6);
+    animation: wood-rainbow-glow 2s linear infinite;
   }
 
+  /* Tooltip: يملأ الكارت، الاسم الكامل، خلفية سوداء 0.94 زي القديم */
   .wood-card:hover::after {
     content: attr(data-fulltext);
     position: absolute;
@@ -1831,7 +1826,7 @@ body:not(.search-is-open) #js-toggle-container {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.88);
+    background: rgba(0, 0, 0, 0.94);
     color: #fff;
     font-size: 0.30em;
     font-weight: bold;
@@ -1847,6 +1842,23 @@ body:not(.search-is-open) #js-toggle-container {
     word-break: break-word;
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
   }
+}
+
+/* 🌈 rainbow glow — 6 خطوات (كل 60° في HSL) بتدور في حلقة كل 2 ثانية */
+@keyframes wood-rainbow-glow {
+  0%   { box-shadow: inset 0 0 0 3px #ffca28, 0 0 20px hsl(45, 100%, 60%),  0 6px 16px rgba(0,0,0,0.5); }
+  16%  { box-shadow: inset 0 0 0 3px #ffca28, 0 0 32px hsl(105, 100%, 60%), 0 6px 16px rgba(0,0,0,0.5); }
+  33%  { box-shadow: inset 0 0 0 3px #ffca28, 0 0 32px hsl(165, 100%, 60%), 0 6px 16px rgba(0,0,0,0.5); }
+  50%  { box-shadow: inset 0 0 0 3px #ffca28, 0 0 32px hsl(225, 100%, 60%), 0 6px 16px rgba(0,0,0,0.5); }
+  66%  { box-shadow: inset 0 0 0 3px #ffca28, 0 0 32px hsl(285, 100%, 60%), 0 6px 16px rgba(0,0,0,0.5); }
+  83%  { box-shadow: inset 0 0 0 3px #ffca28, 0 0 32px hsl(345, 100%, 60%), 0 6px 16px rgba(0,0,0,0.5); }
+  100% { box-shadow: inset 0 0 0 3px #ffca28, 0 0 20px hsl(45, 100%, 60%),  0 6px 16px rgba(0,0,0,0.5); }
+}
+
+/* 🔴 نبضة أحمر لـ is-not-downloaded */
+@keyframes wood-red-glow {
+  0%, 100% { box-shadow: inset 0 0 0 10px #ff5555, 0 0 24px rgba(255, 85, 85, 0.55), 0 6px 16px rgba(0,0,0,0.5); }
+  50%      { box-shadow: inset 0 0 0 10px #ff5555, 0 0 38px rgba(255, 85, 85, 0.95), 0 6px 16px rgba(0,0,0,0.5); }
 }
 
 /* ============================================

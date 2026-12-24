@@ -156,7 +156,7 @@ function _buildFolderCard(p, scale, minX) {
     const el = document.createElement('div');
     el.className = 'wood-card wood-card-folder';
     el.dataset.path = p.item.path;
-    el.dataset.fulltext = p.cleanName;
+    el.dataset.fulltext = `📁 (${p.filteredCount}) ${p.cleanName}`;
     _applyCardGeom(el, p, scale, minX);
 
     const row = document.createElement('div');
@@ -225,7 +225,7 @@ function _buildFileCard(p, scale, minX, ctx) {
     const el = document.createElement('div');
     el.className = 'wood-card';
     el.dataset.path = p.item.path;
-    el.dataset.fulltext = p.cleanName;
+    el.dataset.fulltext = `📁 (${p.filteredCount}) ${p.cleanName}`;
     _applyCardGeom(el, p, scale, minX);
 
     const thumbUrl = getThumbUrl(p.item.path);
