@@ -21,7 +21,7 @@ import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
 const ALLOWED_EXTENSIONS = ['pdf','png','jpg','jpeg','webp','gif','heic','mp3','wav','m4a','aac','ogg','mp4','webm','pptx','ppt'];
 const IMAGE_EXTENSIONS = ['png','jpg','jpeg','webp','gif','heic'];
-const EXCLUDED_FILES = ['X.pdf','icons'];
+const EXCLUDED_FILES = ['X.pdf'];
 
 const isExcludedFile = (path) => {
     const normalizedPath = path.replace(/^\.\//, '').toLowerCase();

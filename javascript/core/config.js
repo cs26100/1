@@ -41,7 +41,7 @@ export const THUMBS_DIR = 'thumbs';
 export const HIDDEN_FOLDERS = [
     'image', 'groups', 'javascript', THUMBS_DIR,
     'android', 'ios', 'www', 'node_modules', 'scripts',
-    'workflows', '.github', 'github'
+    'workflows', '.github', 'github', 'icons', 'splash'
 ];
 
 export const SUBJECT_FOLDERS = [
