@@ -1758,7 +1758,7 @@ body:not(.search-is-open) #js-toggle-container {
   font-weight: bold;
   font-family: 'Segoe UI', Arial, sans-serif;
   background: #8d6e63;
-  box-shadow: inset 0 0 0 3px #ffcc00;
+  box-shadow: inset 0 0 0 3px #D6A785;
   padding: 0;
   text-align: center;
 }
