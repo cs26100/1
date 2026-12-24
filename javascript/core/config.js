@@ -65,3 +65,13 @@ export const FORMSPREE_URL = "https://formspree.io/f/xgakpwdj";
 export const TAP_THRESHOLD_MS = 300;
 
 export const isTouchDevice = !window.matchMedia('(any-hover: hover)').matches;
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+const firebaseConfig = {
+  apiKey: "AIzaSyD7TwoWL2IMT56r9-ZjNZsNsCrfBDgKNT0",
+  authDomain: "cs26100-18ac7.firebaseapp.com",
+  projectId: "cs26100-18ac7",
+  storageBucket: "cs26100-18ac7.firebasestorage.app",
+  messagingSenderId: "170158425915",
+  appId: "1:170158425915:web:5803fddef869d10556191e",
+  measurementId: "G-PB7ZH4B0QV"
+};
