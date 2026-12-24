@@ -16,10 +16,10 @@ function getAttrs(item) {
   if (item == null) return { cls: DEFAULT_SLOT_CLASS, href: '' };
 
   if (typeof item === 'string') {
-    // ✅ "o" و "x" = مساحات فارغة (placeholders)
     if (item === 'o' || item === 'O') {
-      return { cls: 'o', href: '' };
+      return { cls: 'm ', href: './X.pdf' };
     }
+    // "x" = شفاف/معطّل
     if (item === 'x' || item === 'X') {
       return { cls: 'x', href: '' };
     }

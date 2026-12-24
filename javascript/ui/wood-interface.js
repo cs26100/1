@@ -150,20 +150,29 @@ function _applyCardGeom(el, p, scale, minX) {
     el.style.top    = (p.y * scale) + 'px';
     el.style.width  = (p.w * scale) + 'px';
     el.style.height = (p.h * scale) + 'px';
-    el.style.fontSize = (16 * scale) + 'px';
+    el.style.fontSize = (p.h * scale) + 'px';
 }
 
 function _buildFolderCard(p, scale, minX) {
     const el = document.createElement('div');
-    el.className = 'wood-card wood-card-folder' + (p.isSubjectSection ? '' : ' is-plain');
+    el.className = 'wood-card wood-card-folder';
     el.dataset.path = p.item.path;
     _applyCardGeom(el, p, scale, minX);
 
-    const nameEl = document.createElement('div');
+    const row = document.createElement('div');
+    row.className = 'fc-row';
+
+    const countEl = document.createElement('span');
+    countEl.className = 'fc-count';
+    countEl.textContent = `(${p.filteredCount})`;
+
+    const nameEl = document.createElement('span');
     nameEl.className = 'fc-name';
-    const displayName = p.cleanName.length > 45 ? p.cleanName.substring(0, 42) + '…' : p.cleanName;
-    nameEl.textContent = `📁 (${p.filteredCount}) ${displayName}`;
-    el.appendChild(nameEl);
+    nameEl.textContent = p.cleanName;
+
+    row.appendChild(countEl);
+    row.appendChild(nameEl);
+    el.appendChild(row);
 
     el.addEventListener('click', (e) => {
         e.stopPropagation();
