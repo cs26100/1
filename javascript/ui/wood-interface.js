@@ -12,13 +12,7 @@ import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '.
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
 import { isNativeApp } from '../features/sync-local.js';
 import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
-import {setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,setupNetCheckButton, setupFixedControlsHover
-} from './ui-controls.js';
-import {
-    setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,
-    setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,
-    setupNetCheckButton
-} from './ui-controls.js';
+import {setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,setupNetCheckButton, setupFixedControlsHover} from './ui-controls.js';
 import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
 const ALLOWED_EXTENSIONS = ['pdf','png','jpg','jpeg','webp','gif','heic','mp3','wav','m4a','aac','ogg','mp4','webm','pptx','ppt'];
@@ -741,11 +735,11 @@ export function initWoodUI() {
     setupResetButton();
     setupMoveToggleButton();
     setupSearchIcon();
-    setupBackButtonForSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
+    setupBackButtonInSVG(() => currentFolder, setCurrentFolder, updateWoodInterface);
     setupSearchInput(updateWoodInterface);
     setupEyeToggleSystem();
     setupNetCheckButton();
-    setupFixedControlsHover();   // ⬅️ NEW
+    setupFixedControlsHover();
 }
 
 export function goUpOneFolder() {
