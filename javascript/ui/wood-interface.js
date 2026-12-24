@@ -146,12 +146,15 @@ async function cleanStaleSWCache() {
 // 🏗️ بناء بطاقات HTML
 // ════════════════════════════════════════════════════
 
+// ثابت واحد فوق في wood-interface.js
+const CARD_FONT_RATIO = 0.7;
+
 function _applyCardGeom(el, p, scale, minX) {
-    el.style.left   = ((p.x - minX) * scale) + 'px';
-    el.style.top    = (p.y * scale) + 'px';
-    el.style.width  = (p.w * scale) + 'px';
-    el.style.height = (p.h * scale) + 'px';
-    el.style.fontSize = (p.h * scale * 0.7) + 'px';
+    el.style.left     = ((p.x - minX) * scale) + 'px';
+    el.style.top      = (p.y * scale) + 'px';
+    el.style.width    = (p.w * scale) + 'px';
+    el.style.height   = (p.h * scale) + 'px';
+    el.style.fontSize = (p.h * scale * CARD_FONT_RATIO) + 'px';
 }
 
 function _buildFolderCard(p, scale, minX) {
@@ -381,14 +384,7 @@ function _renderApiError(woodLayer) {
 function _repositionAllCards(zoom) {
     const scale = _baseScale * zoom;
     for (let i = 0; i < _cardRefs.length; i++) {
-        const r = _cardRefs[i];
-        const el = r.el;
-        const p = r.p;
-        el.style.left   = ((p.x - _minX) * scale) + 'px';
-        el.style.top    = (p.y * scale) + 'px';
-        el.style.width  = (p.w * scale) + 'px';
-        el.style.height = (p.h * scale) + 'px';
-        el.style.fontSize = (p.h * scale) + 'px';
+        _applyCardGeom(_cardRefs[i].el, _cardRefs[i].p, scale, _minX);
     }
 }
 
