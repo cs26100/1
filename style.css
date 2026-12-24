@@ -1,3 +1,7 @@
+/* ============================================
+   style.css - CS26 Interactive Map
+   ============================================ */
+
 #main-svg text.m {
   text-anchor: middle;
   dominant-baseline: central;
@@ -5,8 +9,6 @@
   font-weight: bold;
   font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
   fill: #ffffff !important;
-  filter: drop-shadow(0px 2px 6px rgba(0, 0, 0, 0.9));
-
   pointer-events: none;
   opacity: 1 !important;
   visibility: visible !important;
@@ -25,14 +27,17 @@ html, body {
 /* [000] شاشة Preload */
 #preload-screen {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 5;
   background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 10px;
-  transition: opacity 0.3s ease, transform 0.3s ease;
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0s linear 0.3s;
   overflow-y: auto;
 }
 
@@ -40,6 +45,7 @@ html, body {
   opacity: 0;
   transform: scale(0.95);
   pointer-events: none;
+  visibility: hidden;
 }
 
 .preload-container {
@@ -166,7 +172,6 @@ html, body {
   border-radius: 10px;
   font-size: 18px;
   font-weight: bold;
-  backdrop-filter: blur(5px);
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -182,21 +187,26 @@ html, body {
 
 .falling-item {
   position: absolute;
-  top: -40px;
+  top: 0;
   font-size: 30px;
   z-index: 1;
+  will-change: transform;
 }
 
 .game-overlay {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: rgba(0, 0, 0, 0.95);
   display: none;
   align-items: center;
   justify-content: center;
   flex-direction: column;
   z-index: 2;
-  backdrop-filter: blur(5px);
+  overflow-y: auto;
+  padding: 15px;
 }
 
 .game-overlay h2 {
@@ -326,51 +336,36 @@ html, body {
   font-size: 16px;
 }
 
-/* ========================================
-   📱 تحسينات شاشة اللعبة على الموبايل
-   ======================================== */
 @media (max-width: 480px) {
-  /* تكبير مساحة اللعب */
-  .game-container { 
-    height: 400px; /* زيادة الارتفاع من 250 إلى 400 */
-    min-height: 45vh; 
+  .game-container {
+    height: 400px;
+    min-height: 45vh;
   }
-  
   .runner { font-size: 40px; }
   .falling-item { font-size: 32px; }
-  
-  /* تكبير النصوص لتصبح واضحة */
   .game-stat { font-size: 16px; padding: 6px 12px; }
   .final-score { font-size: 22px; }
   .game-overlay h2 { font-size: 26px; }
-  
-  /* تحسين شكل القائمة داخل شاشة النهاية */
   .leaderboard { padding: 8px; max-height: 250px; }
   .leaderboard-item { font-size: 14px; padding: 8px; }
-  
-  /* التأكد من عدم قطع أي نص داخل شاشة النهاية */
   .game-overlay {
     overflow-y: auto;
     padding: 15px 10px;
   }
 }
 
-/* منع قطع النصوص في أي حجم شاشة */
-.game-overlay {
-  overflow-y: auto;
-  padding: 15px;
-}
-
 /* [000-B] شاشة اختيار طريقة الفتح */
 #open-method-popup {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 4;
   background: rgba(0, 0, 0, 0.75);
   display: none;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(10px);
 }
 
 #open-method-popup.active {
@@ -424,6 +419,7 @@ html, body {
 .method-preview {
   background: #000;
   border-radius: 10px;
+  height: 460px;
   height: min(52vh, 460px);
   min-height: 220px;
   display: flex;
@@ -443,7 +439,10 @@ html, body {
 
 .method-loading {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -538,16 +537,19 @@ html, body {
 html, body {
   margin: 0;
   padding: 0;
+  height: 100vh;
   height: 100svh;
   width: 100vw;
   overflow: hidden;
   background-color: black !important;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'SF Pro Text', Tahoma, Geneva, Verdana, sans-serif;
   color: white;
 }
 
 #scroll-container {
+  position: relative;
   width: 100vw;
+  height: 100vh;
   height: 100svh;
   overflow-x: auto;
   overflow-y: hidden;
@@ -572,11 +574,7 @@ html, body {
   visibility: visible;
 }
 
-/* ============================================
-   [002] المستطيلات التفاعلية - مع ميزة Hover
-   ============================================ */
-
-/* القاعدة الأساسية */
+/* [002] المستطيلات التفاعلية */
 .m {
   fill: transparent !important;
   stroke-width: 2px;
@@ -586,13 +584,11 @@ html, body {
   forced-color-adjust: none !important;
 }
 
-/* 🎯 قاعدة الـ Hover الأساسية */
 .m:hover {
   stroke-width: 6px;
   transform: scale(1.02);
 }
 
-/* ألوان الـ stroke الأساسية */
 .q { stroke: var(--color-q); }
 .v { stroke: var(--color-v); }
 .i { stroke: var(--color-i); }
@@ -603,7 +599,6 @@ html, body {
 .x { fill: #ffffffcc; }
 .o { fill: #ffffff00; }
 
-/* ✨ تأثير Hover مخصص لكل لون */
 .q:hover {
   stroke: #ff2222;
   filter: drop-shadow(0 0 12px var(--color-q)) drop-shadow(0 0 24px var(--color-q));
@@ -639,17 +634,15 @@ html, body {
   filter: drop-shadow(0 0 12px var(--color-is)) drop-shadow(0 0 24px var(--color-is));
 }
 
-/* ==========================================================================
-   [003] شاشة اختيار المجموعة
-   ========================================================================== */
-
+/* [003] شاشة اختيار المجموعة */
 #group-selection-screen {
   display: flex;
   justify-content: center;
   align-items: center;
   min-height: 100vh;
+  min-height: 100svh;
   width: 100%;
-  background-color: #121212;
+  background: radial-gradient(circle at 50% 20%, #1c2233 0%, #0d0d0d 55%, #000000 100%);
   box-sizing: border-box;
   padding: 15px;
 }
@@ -672,10 +665,17 @@ html, body {
   margin-bottom: 15px;
   filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5));
   transition: width 0.3s ease, margin 0.3s ease;
+  animation: logoFadeIn 0.5s ease-out both;
+}
+
+@keyframes logoFadeIn {
+  from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+  to   { opacity: 1; transform: translateY(0)    scale(1); }
 }
 
 #group-selection-content h1 {
   color: #ffffff;
+  font-size: 1.2rem;
   font-size: clamp(1.2rem, 3vw, 1.8rem);
   margin-bottom: 20px;
   font-weight: 600;
@@ -690,7 +690,6 @@ html, body {
   box-sizing: border-box;
 }
 
-/* 🎨 تصميم أزرار المجموعات - مع hover قوي وواضح */
 .group-btn {
   background: linear-gradient(145deg, #2a2a2a, #1a1a1a);
   border: 2px solid #444444;
@@ -706,9 +705,9 @@ html, body {
   box-sizing: border-box;
   width: 100%;
   outline: none;
+  position: relative;
 }
 
-/* ✨ Hover قوي وواضح */
 .group-btn:hover {
   border-color: #ffcc00 !important;
   transform: translateY(-4px) scale(1.04) !important;
@@ -729,6 +728,7 @@ html, body {
 }
 
 .group-letter {
+  font-size: 1.4rem;
   font-size: clamp(1.4rem, 4.5vh, 2.2rem);
   font-weight: bold;
   color: #ffcc00;
@@ -737,6 +737,7 @@ html, body {
 }
 
 .group-label {
+  font-size: 0.65rem;
   font-size: clamp(0.65rem, 1.8vh, 0.85rem);
   color: #cccccc;
   text-transform: uppercase;
@@ -744,7 +745,6 @@ html, body {
   white-space: nowrap;
 }
 
-/* 📱 على الموبايل: :active بيعطي نفس الإحساس */
 @media (hover: none) {
   .group-btn:active {
     transform: scale(0.96);
@@ -752,10 +752,6 @@ html, body {
     box-shadow: 0 4px 15px rgba(255, 204, 0, 0.4);
   }
 }
-
-/* --------------------------------------------------------------------------
-   التكيف حسب اتجاه الشاشة
-   -------------------------------------------------------------------------- */
 
 @media (orientation: portrait) {
   #group-buttons {
@@ -769,17 +765,14 @@ html, body {
     grid-template-columns: repeat(3, 1fr);
     grid-template-rows: repeat(2, auto);
   }
-
   #main-logo {
     width: 100px;
     margin-bottom: 8px;
   }
-
   #group-selection-content h1 {
     font-size: 1.1rem;
     margin-bottom: 12px;
   }
-
   .group-btn {
     padding: 8px 4px;
   }
@@ -788,13 +781,15 @@ html, body {
 /* [005] نافذة معاينة PDF */
 #pdf-preview-popup {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 3;
   background: rgba(0, 0, 0, 0.75);
   display: none;
   align-items: center;
   justify-content: center;
-  backdrop-filter: blur(10px);
 }
 
 #pdf-preview-popup.active {
@@ -860,7 +855,10 @@ html, body {
 
 .preview-loading {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -884,8 +882,12 @@ html, body {
 /* [006] شاشة التحميل */
 #loading-overlay {
   position: fixed;
+  height: 100vh;
   height: 100svh;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   background: radial-gradient(circle at center, #1a1a1a 0%, #000000 100%);
   display: none;
   align-items: center;
@@ -1011,7 +1013,6 @@ html, body {
   gap: 8px;
   color: white;
   background-color: rgba(0, 0, 0, 0.85);
-  backdrop-filter: blur(8px);
   padding: 8px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -1019,12 +1020,14 @@ html, body {
   transition: all 0.2s ease;
   pointer-events: auto;
 }
+
 #js-toggle-container.fully-hidden {
   display: none !important;
   pointer-events: none !important;
   opacity: 0 !important;
   visibility: hidden !important;
 }
+
 #search-container {
   position: relative;
   width: 100%;
@@ -1067,9 +1070,9 @@ html, body {
   border-top: 1px solid rgba(255,255,255,0.1);
   padding-top: 8px;
 }
-/* ✨ إعدادات السحب */
+
 #eye-toggle, #eye-toggle-standalone {
-  touch-action: none; /* مهم جداً للموبايل عشان يمنع السكرول وقت السحب */
+  touch-action: none;
   cursor: grab;
 }
 
@@ -1077,7 +1080,6 @@ html, body {
   cursor: grabbing;
 }
 
-/* ✨ حركة النبض (التنبيه) */
 @keyframes eye-pulse {
   0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 204, 0, 0.7); background: rgba(255, 255, 255, 0.05); }
   50% { transform: scale(1.15); box-shadow: 0 0 0 10px rgba(255, 204, 0, 0); background: rgba(255, 204, 0, 0.3); }
@@ -1085,10 +1087,11 @@ html, body {
 }
 
 .attention-pulse {
-  animation: eye-pulse 1s ease-in-out 2 !important; /* هتنبض مرتين */
+  animation: eye-pulse 1s ease-in-out 2 !important;
   color: #ffcc00 !important;
   border-radius: 8px;
 }
+
 #move-toggle, #eye-toggle {
   cursor: pointer;
   user-select: none;
@@ -1135,8 +1138,11 @@ html, body {
 
 .slider {
   position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   cursor: pointer;
-  inset: 0;
   background-color: #444;
   transition: 0.2s;
   border-radius: 18px;
@@ -1165,7 +1171,6 @@ input:checked + .slider:before { transform: translateX(18px); }
   width: 40px;
   height: 40px;
   background-color: rgba(0, 0, 0, 0.95);
-  backdrop-filter: blur(8px);
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.2);
   display: none;
@@ -1321,7 +1326,6 @@ img, image, svg, rect {
   #reset-btn text, #change-group-btn text,
   #preload-btn text, #group-btn-text { font-size: 22px; }
   #back-btn-text { font-size: 26px; }
-
   .method-container { padding: 20px; }
   .method-header h2 { font-size: 18px; }
   .method-btn       { padding: 8px 6px; font-size: 12px; }
@@ -1332,7 +1336,6 @@ img, image, svg, rect {
   #reset-btn text, #change-group-btn text,
   #preload-btn text, #group-btn-text { font-size: 19px; }
   #back-btn-text { font-size: 23px; }
-
   .method-container { padding: 15px; max-width: 95%; }
   .method-header h2 { font-size: 16px; }
   .method-btn       { padding: 8px 4px; font-size: 11px; }
@@ -1473,7 +1476,6 @@ img, image, svg, rect {
 .live-lb-item.lb-current .live-lb-name  { color: #ffcc00; font-weight: 700; }
 .live-lb-item.lb-current .live-lb-score { color: #ffcc00; }
 
-/* Skeleton Loader */
 .live-lb-item.live-lb-loading { pointer-events: none; animation: none; }
 
 .live-lb-skeleton {
@@ -1507,15 +1509,12 @@ img, image, svg, rect {
 /* ============================================
    🚫 تعطيل تأثيرات الـ Hover عند إيقاف السويتش
    ============================================ */
-
-/* المستطيلات - ترجع للـ base بدون glow */
 body.disable-hover .m:hover {
   filter: none !important;
   stroke-width: 2px !important;
   transform: none !important;
 }
 
-/* تعطيل التأثير الملوّن لكل نوع */
 body.disable-hover .q:hover,
 body.disable-hover .v:hover,
 body.disable-hover .i:hover,
@@ -1528,7 +1527,6 @@ body.disable-hover .is:hover {
   transform: none !important;
 }
 
-/* تعطيل hover على أزرار المجموعات - رجوع للحالة الأساسية */
 body.disable-hover .group-btn:hover {
   transform: none !important;
   box-shadow: none !important;
@@ -1540,8 +1538,9 @@ body.disable-hover .group-btn:hover .group-letter {
   text-shadow: none !important;
   transform: none !important;
 }
+
 /* ============================================
-   زرّين التحديث (SVG): 🌐 الموقع + 📱 التطبيق — كل واحد نص عرض الخشب
+   زرّين التحديث (SVG): 🌐 الموقع + 📱 التطبيق
    ============================================ */
 #update-btn, #app-btn { cursor: pointer; pointer-events: auto; }
 #update-btn rect, #app-btn rect {
@@ -1558,7 +1557,6 @@ body.disable-hover .group-btn:hover .group-letter {
 #app-btn:hover rect {
   filter: drop-shadow(0 6px 15px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 25px rgba(102, 187, 106, 0.8));
 }
-/* فيه إصدار أحدث من التطبيق: برتقالي ونبض خفيف */
 #app-btn.has-update rect {
   fill: #ff9800;
   animation: appUpdatePulse 1.6s ease-in-out infinite;
@@ -1574,7 +1572,6 @@ body.disable-hover .group-btn:hover .group-letter {
 }
 @media (max-width: 768px) { #update-btn text, #app-btn text { font-size: 22px; } }
 
-/* رسالة سريعة (بدل alert) — z-index أقل من 10 عشان مراقب الـ z-index ما يعملش Reset Zoom */
 #app-toast {
   position: fixed;
   left: 50%;
@@ -1596,31 +1593,30 @@ body.disable-hover .group-btn:hover .group-letter {
 #app-toast.show { opacity: 1; }
 
 /* ==========================================
-   🔒 قفل المجموعات (Group Locks)
+   🔒 قفل المجموعات
    ========================================== */
 .group-btn {
-  position: relative; /* مهم جداً عشان القفل يتمركز صح */
+  position: relative;
 }
 
 .group-lock {
   position: absolute;
-  top: 35%; /* بيتحكم في ارتفاع القفل فوق الحرف */
+  top: 35%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: 50px;
   height: 50px;
-  color: #ffcc00; /* لون القفل */
-  opacity: 0.5; /* شبه شفاف */
-  pointer-events: none; /* عشان مايعطلش الضغط على الزرار */
+  color: #ffcc00;
+  opacity: 0.5;
+  pointer-events: none;
   z-index: 10;
   filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.8));
 }
 
-/* تعتيم الحرف قليلاً عندما يكون مقفولاً */
 .group-btn.locked .group-letter {
   opacity: 0.4;
 }
-/* إخفاء وإظهار عناصر البحث بناءً على الحالة */
+
 body.search-is-open #eye-toggle-standalone {
     display: none !important;
 }
@@ -1629,10 +1625,10 @@ body:not(.search-is-open) #js-toggle-container {
     display: none !important;
 }
 
-/* إظهار زر العين المستقل */
 #eye-toggle-standalone {
-    display: flex !important; 
+    display: flex !important;
 }
+
 /* ✅ زر فحص النت */
 #net-check-btn { cursor: pointer; pointer-events: auto; }
 #net-check-btn rect {
@@ -1644,4 +1640,218 @@ body:not(.search-is-open) #js-toggle-container {
   pointer-events: none;
   user-select: none;
   font-family: 'Segoe UI', Tahoma, sans-serif;
+}
+
+/* ============================================
+   🌳 HTML wood layer — بطاقات الخشب
+   ============================================ */
+
+#wood-html-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.wood-card {
+  position: absolute;
+  pointer-events: auto;
+  box-sizing: border-box;
+  background: #1a1a1a;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  content-visibility: auto;
+  contain-intrinsic-size: 300px 100px;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  box-shadow: inset 0 0 0 3px #ffca28;
+}
+
+.wood-card.is-not-downloaded { box-shadow: inset 0 0 0 10px #ff5555; }
+.wood-card.is-offline {
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.25);
+  opacity: 0.4;
+}
+
+.wood-card-img {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.wood-card-img.is-loaded { opacity: 1; }
+
+.wood-card-placeholder {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #888;
+  gap: 6px;
+  pointer-events: none;
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+.wood-card-placeholder .ph-icon { line-height: 1; font-size: 3em; }
+.wood-card-placeholder .ph-text { font-size: 0.75em; color: #666; }
+.wood-card.is-heic .ph-text { color: #ffca28; }
+.wood-card-img.is-loaded ~ .wood-card-placeholder { display: none; }
+
+.wood-card-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+  font-weight: bold;
+  text-align: center;
+  padding: 0.2em 0.4em;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  border-top: 1px solid rgba(255, 202, 40, 0.35);
+  direction: rtl;
+}
+
+.wood-card-status {
+  position: absolute;
+  top: 0.15em;
+  right: 0.35em;
+  font-size: 1.2em;
+  color: #ff9800;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.9);
+}
+.wood-card.is-offline .wood-card-status { color: #666; }
+
+.wood-card-folder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: bold;
+  text-align: center;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  direction: rtl;
+  padding: 0 0.5em;
+  background: #8d6e63;
+  box-shadow: inset 0 0 0 3px #ffcc00;
+}
+.wood-card-folder.is-plain {
+  background: #5d4037;
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.wood-card-folder .fc-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .wood-card:hover {
+    transform: scale(1.04);
+    box-shadow: inset 0 0 0 3px #ffca28, 0 0 20px rgba(255, 202, 40, 0.55);
+    z-index: 10;
+  }
+  .wood-card.is-not-downloaded:hover {
+    box-shadow: inset 0 0 0 10px #ff5555, 0 0 24px rgba(255, 85, 85, 0.6);
+  }
+  .wood-card-folder:hover {
+    box-shadow: inset 0 0 0 3px #ffcc00, 0 0 24px rgba(255, 204, 0, 0.6);
+  }
+}
+
+.wood-msg-layer {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 80%;
+  max-width: 480px;
+  text-align: center;
+  font-family: Arial, sans-serif;
+  direction: rtl;
+  color: #ffca28;
+  pointer-events: auto;
+  z-index: 5;
+}
+.wood-msg-layer .msg-icon { font-size: 60px; display: block; margin-bottom: 12px; }
+.wood-msg-layer .msg-title { font-size: 22px; font-weight: bold; margin-bottom: 6px; }
+.wood-msg-layer .msg-sub   { font-size: 14px; color: #888; }
+
+.wood-msg-layer .msg-action {
+  margin-top: 20px;
+  display: inline-block;
+  padding: 12px 24px;
+  background: #ffca28;
+  color: #000;
+  border-radius: 12px;
+  font-weight: bold;
+  font-size: 16px;
+  cursor: pointer;
+  border: 2px solid #fff;
+}
+
+/* ============================================
+   🚫 إيقاف تأثيرات الهوفر على أجهزة اللمس
+   ============================================ */
+@media (hover: none) {
+  .m:hover {
+    filter: none !important;
+    stroke-width: 2px !important;
+    transform: none !important;
+  }
+  .q:hover, .v:hover, .i:hover, .a:hover, .s:hover, .l:hover, .is:hover {
+    filter: none !important;
+    stroke-width: 2px !important;
+    transform: none !important;
+  }
+  .group-btn:hover {
+    border-color: #444444 !important;
+    transform: none !important;
+    box-shadow: none !important;
+    background: linear-gradient(145deg, #2a2a2a, #1a1a1a) !important;
+  }
+  .group-btn:hover .group-letter {
+    text-shadow: none !important;
+    transform: none !important;
+  }
+  #reset-btn:hover rect, #change-group-btn:hover rect,
+  #preload-btn:hover rect, #back-button-group:hover #back-btn {
+    fill: #000000 !important;
+    filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.8)) !important;
+  }
+}
+
+/* ============================================
+   ♿ احترام تفضيل تقليل الحركة
+   ============================================ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  #main-logo { animation: none; }
 }

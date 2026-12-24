@@ -3,7 +3,8 @@
 // ============================================
 
 import { RAW_CONTENT_BASE, TAP_THRESHOLD_MS } from '../core/config.js';
-import { getCumulativeTranslate, getGroupImage, wrapText, setTouchHoverActive } from '../core/utils.js';
+import { getCumulativeTranslate, getGroupImage, wrapText } from '../core/utils.js';
+import { setSvgHref } from '../core/compat.js';
 import { smartOpen } from '../ui/pdf-viewer.js';
 
 let lastOpenAt = 0;
@@ -37,15 +38,15 @@ export function cleanupHover() {
         rect: null, zoomPart: null, zoomText: null, zoomBg: null,
         baseText: null, baseBg: null, animationId: null, clipPathId: null
     });
-    setTouchHoverActive(false);
 }
 
 export function startHover() {
     if (this.classList.contains('list-item')) return;
     if (document.body.classList.contains('disable-hover')) return;
+    if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
     const mainSvg = document.getElementById('main-svg');
-    const clipDefs = mainSvg?.querySelector('defs');
+    const clipDefs = mainSvg ? mainSvg.querySelector('defs') : null;
     if (!mainSvg || !clipDefs) return;
 
     const rect = this;
@@ -88,7 +89,7 @@ export function startHover() {
         clipDefs.appendChild(clip).appendChild(cRect);
 
         const zPart = document.createElementNS('http://www.w3.org/2000/svg', 'image');
-        zPart.setAttribute('href', imgData.src);
+        setSvgHref(zPart, imgData.src);
         zPart.setAttribute('width', imgData.width);
         zPart.setAttribute('height', imgData.height);
         zPart.setAttribute('clip-path', `url(#${clipId})`);
@@ -158,14 +159,14 @@ export function startHover() {
     let h = 0;
     let step = 0;
     activeState.animationId = setInterval(() => {
-        h = (h + 10) % 360;
-        step += 0.2;
+        h = (h + 25) % 360;
+        step += 0.5;
         const glowPower = 14 + Math.sin(step) * 6;
         const color = `hsl(${h},100%,60%)`;
         rect.style.filter = `drop-shadow(0 0 ${glowPower}px ${color})`;
         if (activeState.zoomPart) activeState.zoomPart.style.filter = `drop-shadow(0 0 ${glowPower}px ${color})`;
         if (activeState.zoomBg) activeState.zoomBg.style.stroke = color;
-    }, 100);
+    }, 250);
 }
 
 export function processRect(r) {
@@ -203,19 +204,21 @@ export function processRect(r) {
         txt.style.pointerEvents = 'none';
         txt.style.dominantBaseline = 'hanging';
         r.parentNode.appendChild(txt);
-        wrapText(txt, w);
+        const wrapInfo = wrapText(txt, w);
 
-        const bbox = txt.getBBox();
         const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         bg.setAttribute('x', x);
         bg.setAttribute('y', y);
         bg.setAttribute('width', w);
-        bg.setAttribute('height', bbox.height + 8);
+        bg.setAttribute('height', (wrapInfo.height || 11) + 8);
         bg.setAttribute('class', 'label-bg');
         bg.setAttribute('data-original-for', href);
         bg.style.fill = 'black';
         bg.style.pointerEvents = 'none';
         r.parentNode.insertBefore(bg, txt);
+
+        r.__label = txt;
+        r.__bg = bg;
     }
 
     r.addEventListener('mouseover', (e) => {
@@ -242,70 +245,43 @@ export function processRect(r) {
     if (scrollContainer) {
         let rectTouchStartX = 0, rectTouchStartY = 0, rectTouchMoved = false;
         let rectTouchStartTime = 0, rectInitialScrollLeft = 0;
-        let holdTimer = null, holdTriggered = false;
 
         r.addEventListener('touchstart', function (e) {
             if (e.touches.length > 1) {
                 rectTouchMoved = true;
-                clearTimeout(holdTimer);
-                holdTriggered = false;
-                cleanupHover();
+                rectTouchStartTime = 0;
                 return;
             }
             const t = e.touches[0];
             rectTouchStartTime = Date.now();
             rectInitialScrollLeft = scrollContainer.scrollLeft;
-            rectTouchStartX = t?.clientX || 0;
-            rectTouchStartY = t?.clientY || 0;
+            rectTouchStartX = t ? t.clientX : 0;
+            rectTouchStartY = t ? t.clientY : 0;
             rectTouchMoved = false;
-            holdTriggered = false;
-
-            clearTimeout(holdTimer);
-            holdTimer = setTimeout(() => {
-                if (!rectTouchMoved && !document.body.classList.contains('disable-hover')) {
-                    holdTriggered = true;
-                    startHover.call(r);
-                    setTouchHoverActive(true);
-                }
-            }, 280);
         }, { passive: true });
 
         r.addEventListener('touchmove', function (e) {
-            if (e.touches.length > 1) {
-                rectTouchMoved = true;
-                clearTimeout(holdTimer);
-                holdTriggered = false;
-                cleanupHover();
-                return;
-            }
+            if (e.touches.length > 1) { rectTouchMoved = true; return; }
             const t = e.touches[0];
             if (!t) return;
-            const dx = t.clientX - rectTouchStartX;
-            const dy = t.clientY - rectTouchStartY;
-            if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+            if (Math.abs(t.clientX - rectTouchStartX) > 8 || Math.abs(t.clientY - rectTouchStartY) > 8) {
                 rectTouchMoved = true;
-                clearTimeout(holdTimer);
-                // ✅ لا ننظف الهوفر لو كان ظهر بالفعل
-                // (لو لسه ما ظهرش، holdTimer اتلغى)
             }
         }, { passive: true });
 
         r.addEventListener('touchend', function (e) {
             if (e.touches.length > 0) return;
-            clearTimeout(holdTimer);
-            if (!rectTouchMoved && !holdTriggered &&
+            if (!rectTouchMoved &&
                 Math.abs(scrollContainer.scrollLeft - rectInitialScrollLeft) < 10 &&
-                (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
+                rectTouchStartTime && (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
                 openFile();
             }
-            cleanupHover();
-        });
+            rectTouchStartTime = 0;
+        }, { passive: true });
 
-        r.addEventListener('touchcancel', () => {
-            clearTimeout(holdTimer);
+        r.addEventListener('touchcancel', function () {
             rectTouchMoved = true;
-            holdTriggered = false;
-            cleanupHover();
+            rectTouchStartTime = 0;
         }, { passive: true });
     }
 
@@ -323,10 +299,10 @@ export function scan() {
     rects.forEach(r => {
         processRect(r);
         const href = r.getAttribute('data-href') || '';
-        if (href === '#') {
+        if (href === '#' || href === '') {
             r.style.display = 'none';
-            const label = r.parentNode.querySelector(`.rect-label[data-original-for='${r.dataset.href}']`);
-            const bg = r.parentNode.querySelector(`.label-bg[data-original-for='${r.dataset.href}']`);
+            const label = r.__label || r.parentNode.querySelector(`.rect-label[data-original-for='${r.dataset.href}']`);
+            const bg = r.__bg || r.parentNode.querySelector(`.label-bg[data-original-for='${r.dataset.href}']`);
             if (label) label.style.display = 'none';
             if (bg) bg.style.display = 'none';
         }
@@ -338,9 +314,6 @@ export function scan() {
             mutations.forEach(mutation => {
                 mutation.addedNodes.forEach(node => {
                     if (node.nodeType === 1) {
-                        if (node.tagName === 'image' || node.querySelector?.('image')) {
-                            hasNewElements = true;
-                        }
                         if (node.tagName === 'rect' && (node.classList.contains('m') || node.classList.contains('image-mapper-shape'))) {
                             processRect(node);
                         }
@@ -348,13 +321,24 @@ export function scan() {
                             const newRects = node.querySelectorAll('rect.m, rect.image-mapper-shape');
                             newRects.forEach(rect => processRect(rect));
                         }
+                        if (node.tagName === 'image' && node.closest && node.closest('#group-specific-content')) {
+                            hasNewElements = true;
+                        }
+                        if (node.querySelector && node.querySelector('#group-specific-content image')) {
+                            hasNewElements = true;
+                        }
                     }
                 });
             });
             if (hasNewElements) {
-                import('../core/group-loader.js').then(({ updateDynamicSizes }) => {
-                    updateDynamicSizes();
-                });
+                if (!window._dynSizeRaf) {
+                    window._dynSizeRaf = requestAnimationFrame(function () {
+                        window._dynSizeRaf = null;
+                        import('../core/group-loader.js').then(({ updateDynamicSizes }) => {
+                            updateDynamicSizes();
+                        });
+                    });
+                }
             }
         });
 

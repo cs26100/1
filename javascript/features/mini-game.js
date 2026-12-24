@@ -23,8 +23,6 @@ export function initializeMiniGame() {
     if (!gameContainer || !runner) return;
 
     const lanes = [20, 50, 80];
-
-    // ✅ 3 قلوب في البداية → اللعبة أقل قسوة
     const START_HEARTS = 3;
 
     let runnerPosition = 0;
@@ -44,7 +42,6 @@ export function initializeMiniGame() {
     if (heartsDisplay) heartsDisplay.textContent = hearts;
     if (scoreDisplay) scoreDisplay.textContent = score;
 
-    // ===== دوال الحركة =====
     function moveRunner(direction) {
         if (!gameActive) return;
         runnerPosition += direction;
@@ -52,45 +49,33 @@ export function initializeMiniGame() {
         runner.style.left = lanes[runnerPosition + 1] + '%';
     }
 
-    leftBtn?.addEventListener('click', () => moveRunner(1));
-    rightBtn?.addEventListener('click', () => moveRunner(-1));
+    if (leftBtn) leftBtn.addEventListener('click', () => moveRunner(1));
+    if (rightBtn) rightBtn.addEventListener('click', () => moveRunner(-1));
 
-    // ✅ keydown listener مربوط بمرجع عشان نقدر نشيله لو احتجنا
     const onKeyDown = (e) => {
         if (e.key === 'ArrowLeft' || e.key === 'a') moveRunner(-1);
         if (e.key === 'ArrowRight' || e.key === 'd') moveRunner(1);
     };
     document.addEventListener('keydown', onKeyDown);
 
-    // ===== دوال spawning =====
     function spawnWave() {
         if (!gameActive) return;
         waveCounter++;
         usedLanesInWave = [];
         const itemsInWave = 2;
         for (let i = 0; i < itemsInWave; i++) {
-            setTimeout(() => {
-                spawnItem();
-            }, i * 100);
+            setTimeout(() => { spawnItem(); }, i * 100);
         }
     }
 
     function spawnItem() {
         const rand = Math.random();
         let emoji, type;
+        if (rand < 0.15) { emoji = '💊'; type = 'pill'; }
+        else if (rand < 0.60) { emoji = '🦠'; type = 'bacteria'; }
+        else { emoji = '👾'; type = 'virus'; }
 
-        if (rand < 0.15) {
-            emoji = '💊';
-            type = 'pill';
-        } else if (rand < 0.60) {
-            emoji = '🦠';
-            type = 'bacteria';
-        } else {
-            emoji = '👾';
-            type = 'virus';
-        }
-
-        let availableLanes = [0, 1, 2].filter(lane => !usedLanesInWave.includes(lane));
+        let availableLanes = [0, 1, 2].filter(lane => usedLanesInWave.indexOf(lane) === -1);
         if (availableLanes.length === 0) {
             availableLanes = [0, 1, 2];
             usedLanesInWave = [];
@@ -105,6 +90,8 @@ export function initializeMiniGame() {
         item.dataset.type = type;
         item.dataset.lane = laneIndex;
         item.style.left = lanes[laneIndex] + '%';
+        item.style.top = '0px';
+        item.style.transform = 'translate3d(0,-40px,0)';
 
         gameContainer.appendChild(item);
 
@@ -116,34 +103,26 @@ export function initializeMiniGame() {
         });
     }
 
-    // ===== حلقة التحديث =====
     function updateGame() {
         if (!gameActive) return;
+        const containerHeight = gameContainer.offsetHeight;
 
         for (let i = activeItems.length - 1; i >= 0; i--) {
             const itemData = activeItems[i];
             itemData.y += fallSpeed;
-            itemData.element.style.top = itemData.y + 'px';
-
-            const containerHeight = gameContainer.offsetHeight;
+            itemData.element.style.transform = `translate3d(0,${itemData.y}px,0)`;
 
             if (itemData.y > containerHeight - 100 && itemData.y < containerHeight - 40) {
                 const playerLane = runnerPosition + 1;
                 if (itemData.lane === playerLane) {
-                    if (itemData.type === 'pill') {
-                        hearts++;
-                    } else {
-                        hearts -= (itemData.type === 'virus' ? 2 : 1);
-                    }
+                    if (itemData.type === 'pill') hearts++;
+                    else hearts -= (itemData.type === 'virus' ? 2 : 1);
 
                     heartsDisplay.textContent = hearts;
                     itemData.element.remove();
                     activeItems.splice(i, 1);
 
-                    if (hearts < 0) {
-                        endGame();
-                        return;
-                    }
+                    if (hearts < 0) { endGame(); return; }
                     continue;
                 }
             }
@@ -159,7 +138,6 @@ export function initializeMiniGame() {
         requestAnimationFrame(updateGame);
     }
 
-    // ===== إنهاء اللعبة =====
     async function endGame() {
         gameActive = false;
         const playerName = getPlayerName();
@@ -205,7 +183,6 @@ export function initializeMiniGame() {
         }
     }
 
-    // ===== إعادة التشغيل =====
     function restartGame() {
         activeItems.forEach(item => item.element.remove());
         activeItems = [];
@@ -228,9 +205,8 @@ export function initializeMiniGame() {
         requestAnimationFrame(updateGame);
     }
 
-    restartBtn?.addEventListener('click', restartGame);
+    if (restartBtn) restartBtn.addEventListener('click', restartGame);
 
-    // ===== بدء دورة الحياة =====
     function startSpawning() {
         if (spawnerIntervalId) clearInterval(spawnerIntervalId);
         spawnerIntervalId = setInterval(() => {
@@ -263,7 +239,6 @@ export function initializeMiniGame() {
         }
     }, 30000);
 
-    // ✅ إرجاع دالة cleanup (لو احتجت تستدعيها)
     return () => {
         if (spawnerIntervalId) clearInterval(spawnerIntervalId);
         document.removeEventListener('keydown', onKeyDown);

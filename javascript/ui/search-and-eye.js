@@ -17,11 +17,15 @@ export function setupSearchInput(updateWoodInterface) {
         }
     };
 
+    let lastQuery = null;
     searchInput.addEventListener('input', debounce(function (e) {
         const mainSvg = document.getElementById('main-svg');
         if (!mainSvg) return;
 
         const query = normalizeArabic(e.target.value);
+        if (query === lastQuery) return;
+        lastQuery = query;
+
         const isEmptySearch = query.length === 0;
 
         mainSvg.querySelectorAll('rect.m:not(.list-item)').forEach(rect => {
@@ -30,10 +34,10 @@ export function setupSearchInput(updateWoodInterface) {
             const fileName = href !== '#' ? href.split('/').pop() : '';
             const autoArabic = autoTranslate(fileName);
 
-            const label = rect.parentNode.querySelector(`.rect-label[data-original-for='${rect.dataset.href}']`);
-            const bg = rect.parentNode.querySelector(`.label-bg[data-original-for='${rect.dataset.href}']`);
+            const label = rect.__label || rect.parentNode.querySelector(`.rect-label[data-original-for='${rect.dataset.href}']`);
+            const bg = rect.__bg || rect.parentNode.querySelector(`.label-bg[data-original-for='${rect.dataset.href}']`);
 
-            if (href === '#') {
+            if (href === '#' || href === '') {
                 rect.style.display = 'none';
                 if (label) label.style.display = 'none';
                 if (bg) bg.style.display = 'none';
@@ -42,7 +46,7 @@ export function setupSearchInput(updateWoodInterface) {
 
             if (!isEmptySearch) {
                 const combinedText = normalizeArabic(fullText + " " + fileName + " " + autoArabic);
-                const isMatch = combinedText.includes(query);
+                const isMatch = combinedText.indexOf(query) !== -1;
                 rect.style.display = isMatch ? '' : 'none';
                 if (label) label.style.display = rect.style.display;
                 if (bg) bg.style.display = rect.style.display;
@@ -54,7 +58,7 @@ export function setupSearchInput(updateWoodInterface) {
         });
 
         updateWoodInterface();
-    }, 150));
+    }, 250));
 }
 
 export function setupEyeToggleSystem() {
@@ -81,8 +85,8 @@ export function setupEyeToggleSystem() {
     const positionContainerByEye = (eyeLeft, eyeTop) => {
         toggleContainer.style.left = '0px';
         toggleContainer.style.top = '0px';
-        
-        void toggleContainer.offsetWidth; 
+
+        void toggleContainer.offsetWidth;
 
         const eyeRect = eyeToggle.getBoundingClientRect();
         const offsetX = eyeRect.left;
@@ -103,31 +107,29 @@ export function setupEyeToggleSystem() {
 
     const collapseContainer = () => {
         const eyeRect = eyeToggle.getBoundingClientRect();
-        
-        document.body.classList.remove('search-is-open'); 
+
+        document.body.classList.remove('search-is-open');
 
         eyeToggleStandalone.style.left = eyeRect.left + 'px';
         eyeToggleStandalone.style.top = eyeRect.top + 'px';
-        
+
         savePos(eyeRect.left + 'px', eyeRect.top + 'px');
         localStorage.setItem('searchVisible', 'false');
-        
-        // ✅ إصلاح: إجبار العين على الظهور بعد اختفاء الحاوية
+
         toggleContainer.style.visibility = 'visible';
         eyeToggleStandalone.style.visibility = 'visible';
     };
 
     const expandContainer = () => {
         const standRect = eyeToggleStandalone.getBoundingClientRect();
-        
+
         document.body.classList.add('search-is-open');
 
         positionContainerByEye(standRect.left, standRect.top);
-        
+
         savePos(standRect.left + 'px', standRect.top + 'px');
         localStorage.setItem('searchVisible', 'true');
-        
-        // ✅ إصلاح: إجبار الحاوية على الظهور
+
         toggleContainer.style.visibility = 'visible';
         eyeToggleStandalone.style.visibility = 'visible';
     };
@@ -135,12 +137,12 @@ export function setupEyeToggleSystem() {
     const savedTop = localStorage.getItem('eyeToggleTop');
     const savedLeft = localStorage.getItem('eyeToggleLeft');
     const searchVisible = localStorage.getItem('searchVisible') !== 'false';
-    
+
     if (searchVisible) {
         document.body.classList.add('search-is-open');
         toggleContainer.style.visibility = 'hidden';
         eyeToggleStandalone.style.visibility = 'hidden';
-        
+
         requestAnimationFrame(() => {
             toggleContainer.style.visibility = 'visible';
             if (savedLeft && savedTop) {
@@ -165,7 +167,7 @@ export function setupEyeToggleSystem() {
         document.body.classList.remove('search-is-open');
         toggleContainer.style.visibility = 'hidden';
         eyeToggleStandalone.style.visibility = 'hidden';
-        
+
         requestAnimationFrame(() => {
             eyeToggleStandalone.style.visibility = 'visible';
             if (savedLeft && savedTop) {
@@ -178,7 +180,6 @@ export function setupEyeToggleSystem() {
         });
     }
 
-    // --- نظام السحب (Pointer Events) ---
     let isDragging = false;
     let startX, startY, startLeft, startTop;
     let dragTarget = null;
@@ -186,16 +187,16 @@ export function setupEyeToggleSystem() {
 
     const onPointerDown = (e) => {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
-        
+
         pointerTarget = e.currentTarget;
         dragTarget = (pointerTarget === eyeToggle) ? toggleContainer : eyeToggleStandalone;
-        
+
         const rect = dragTarget.getBoundingClientRect();
         startX = e.clientX;
         startY = e.clientY;
         startLeft = rect.left;
         startTop = rect.top;
-        
+
         isDragging = false;
         pointerTarget.setPointerCapture(e.pointerId);
         document.body.style.userSelect = 'none';
@@ -203,28 +204,28 @@ export function setupEyeToggleSystem() {
 
     const onPointerMove = (e) => {
         if (!pointerTarget) return;
-        
+
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
-        
+
         if (!isDragging && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
             isDragging = true;
         }
-        
+
         if (isDragging) {
             e.preventDefault();
             let newLeft = startLeft + dx;
             let newTop = startTop + dy;
-            
+
             const padding = 10;
             const w = dragTarget.offsetWidth;
             const h = dragTarget.offsetHeight;
             const maxW = window.innerWidth - w - padding;
             const maxH = window.innerHeight - h - padding;
-            
+
             newLeft = Math.max(padding, Math.min(newLeft, maxW));
             newTop = Math.max(padding, Math.min(newTop, maxH));
-            
+
             dragTarget.style.left = newLeft + 'px';
             dragTarget.style.top = newTop + 'px';
         }
@@ -234,7 +235,7 @@ export function setupEyeToggleSystem() {
         if (!pointerTarget) return;
         pointerTarget.releasePointerCapture(e.pointerId);
         document.body.style.userSelect = '';
-        
+
         if (isDragging) {
             if (dragTarget === eyeToggleStandalone) {
                 const rect = dragTarget.getBoundingClientRect();
@@ -250,7 +251,7 @@ export function setupEyeToggleSystem() {
                 collapseContainer();
             }
         }
-        
+
         pointerTarget = null;
         dragTarget = null;
         isDragging = false;
@@ -259,7 +260,7 @@ export function setupEyeToggleSystem() {
     eyeToggle.addEventListener('pointerdown', onPointerDown);
     eyeToggle.addEventListener('pointermove', onPointerMove);
     eyeToggle.addEventListener('pointerup', onPointerUp);
-    
+
     eyeToggleStandalone.addEventListener('pointerdown', onPointerDown);
     eyeToggleStandalone.addEventListener('pointermove', onPointerMove);
     eyeToggleStandalone.addEventListener('pointerup', onPointerUp);

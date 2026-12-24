@@ -88,7 +88,8 @@ export function autoTranslate(filename) {
 }
 
 export function escapeHTML(value) {
-    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    var _v = (value === undefined || value === null) ? '' : value;
+    return String(_v).replace(/[&<>"']/g, ch => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[ch]));
 }
@@ -105,7 +106,7 @@ export function debounce(func, delay) {
 }
 
 // ------------------------------
-// 4. التعامل مع SVG (الإحداثيات)
+// 4. التعامل مع SVG
 // ------------------------------
 export function getCumulativeTranslate(element) {
     let x = 0, y = 0, current = element;
@@ -168,47 +169,78 @@ export function getDeviceId() {
 }
 
 // ------------------------------
-// 6. لف النص داخل SVG
+// 6. لف النص — canvas measureText (بدل getComputedTextLength/getBBox)
 // ------------------------------
+let _measureCtx = null;
+const _measureCache = new Map();
+
+function getMeasureCtx() {
+    if (!_measureCtx) {
+        const c = document.createElement('canvas');
+        _measureCtx = c.getContext('2d');
+    }
+    return _measureCtx;
+}
+
+function measureTextWidth(text, font) {
+    const key = font + '|' + text;
+    const cached = _measureCache.get(key);
+    if (cached !== undefined) return cached;
+    const ctx = getMeasureCtx();
+    ctx.font = font;
+    const w = ctx.measureText(text).width;
+    if (_measureCache.size > 5000) _measureCache.clear();
+    _measureCache.set(key, w);
+    return w;
+}
+
 export function wrapText(el, maxW) {
     const txt = el.getAttribute('data-original-text');
-    if (!txt) return;
+    if (!txt) return { lines: 0, height: 0 };
+
     const words = txt.split(/\s+/);
     el.textContent = '';
 
+    const fs = parseFloat(el.style.fontSize) || 10;
+    const font = `${el.style.fontWeight || 'normal'} ${fs}px ${el.style.fontFamily || 'Arial'}`;
+    const lh = fs * 1.1;
+    const xAttr = el.getAttribute('x') || '0';
+
     let ts = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-    ts.setAttribute('x', el.getAttribute('x') || '0');
+    ts.setAttribute('x', xAttr);
     ts.setAttribute('dy', '0');
     el.appendChild(ts);
 
     let line = '';
-    const lh = parseFloat(el.style.fontSize) * 1.1;
+    let lines = 1;
 
     words.forEach(word => {
-        let test = line + (line ? ' ' : '') + word;
-        ts.textContent = test;
-        if (ts.getComputedTextLength() > maxW - 5 && line) {
+        const test = line + (line ? ' ' : '') + word;
+        if (measureTextWidth(test, font) > maxW - 5 && line) {
             ts.textContent = line;
             ts = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
-            ts.setAttribute('x', el.getAttribute('x') || '0');
+            ts.setAttribute('x', xAttr);
             ts.setAttribute('dy', lh + 'px');
             ts.textContent = word;
             el.appendChild(ts);
             line = word;
+            lines++;
         } else {
             line = test;
         }
     });
+    if (line) ts.textContent = line;
+
+    return { lines, height: lines * lh };
 }
 
 // ------------------------------
-// 7. زوم الخريطة + Pan + Pinch + Touch Hover Pan
+// 7. زوم الخريطة + Pan + Pinch
 // ------------------------------
 let currentSvgZoom = 1;
 const MIN_SVG_ZOOM = 1;
 const MAX_SVG_ZOOM = 4;
 
-// ✅ علم لتفعيل الـ Pan اليدوي أثناء ظهور الهوفر باللمس
 let touchHoverActive = false;
 export function setTouchHoverActive(v) { touchHoverActive = !!v; }
 export function isTouchHoverActive() { return touchHoverActive; }
@@ -245,29 +277,40 @@ export function setupMouseWheelZoom() {
         updateTouchAction();
     };
 
-    const zoomAtClientPoint = (newZoom, clientX, clientY) => {
+    // ✅ rAF coalescing للزوم
+    let _pendingZoom = null;
+    let _zoomRaf = null;
+
+    const applyPendingZoom = () => {
+        _zoomRaf = null;
+        if (!_pendingZoom) return;
+        const z = _pendingZoom;
+        _pendingZoom = null;
+
         const oldZoom = currentSvgZoom;
-        const clamped = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, newZoom));
+        const clamped = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, z.zoom));
         if (Math.abs(clamped - oldZoom) < 1e-4) return;
 
         const rect = container.getBoundingClientRect();
-        const fx = clientX - rect.left;
-        const fy = clientY - rect.top;
-
+        const fx = z.clientX - rect.left;
+        const fy = z.clientY - rect.top;
         const cx = container.scrollLeft + fx;
         const cy = container.scrollTop + fy;
         const k = clamped / oldZoom;
 
         const prevBehavior = container.style.scrollBehavior;
         container.style.scrollBehavior = 'auto';
-
         setZoomRaw(clamped, true);
-
         container.scrollLeft = cx * k - fx;
         if (currentSvgZoom > MIN_SVG_ZOOM + 0.001) {
             container.scrollTop = Math.max(0, cy * k - fy);
         }
         container.style.scrollBehavior = prevBehavior;
+    };
+
+    const zoomAtClientPoint = (newZoom, clientX, clientY) => {
+        _pendingZoom = { zoom: newZoom, clientX, clientY };
+        if (!_zoomRaf) _zoomRaf = requestAnimationFrame(applyPendingZoom);
     };
 
     // ==================== عجلة الماوس / التاتش باد ====================
@@ -296,9 +339,8 @@ export function setupMouseWheelZoom() {
         }
     }, { passive: false });
 
-    // ==================== اللمس: Pan بإصبع + Pinch بإصبعين ====================
+    // ==================== اللمس: Pinch بإصبعين فقط — السكرول native ====================
     let pinch = null;
-    let hoverPanState = null;
 
     const getTouchDist = (touches) => {
         const dx = touches[0].clientX - touches[1].clientX;
@@ -310,70 +352,39 @@ export function setupMouseWheelZoom() {
         y: (touches[0].clientY + touches[1].clientY) / 2
     });
 
-    container.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 1) {
-            const t = e.touches[0];
-            hoverPanState = {
-                startX: t.clientX,
-                startY: t.clientY,
-                startLeft: container.scrollLeft,
-                startTop: container.scrollTop
-            };
-        } else {
-            hoverPanState = null;
-        }
-
-        if (e.touches.length === 2) {
-            e.preventDefault();
-            pinch = {
-                startDist: getTouchDist(e.touches),
-                startZoom: currentSvgZoom
-            };
-        }
-    }, { passive: false });
-
-    container.addEventListener('touchmove', (e) => {
-        // Pinch
-        if (e.touches.length === 2) {
-            if (!pinch) {
-                pinch = {
-                    startDist: getTouchDist(e.touches),
-                    startZoom: currentSvgZoom
-                };
-            }
-            e.preventDefault();
-            if (pinch.startDist <= 0) return;
-            const dist = getTouchDist(e.touches);
-            const scale = dist / pinch.startDist;
-            const newZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, pinch.startZoom * scale));
-            const mid = getMid(e.touches);
-            zoomAtClientPoint(newZoom, mid.x, mid.y);
-            return;
-        }
-
-        // ✅ Pan يدوي أثناء وجود الهوفر باللمس
-        if (touchHoverActive && e.touches.length === 1 && hoverPanState) {
-            e.preventDefault();
-            const t = e.touches[0];
-            const dx = t.clientX - hoverPanState.startX;
-            const dy = t.clientY - hoverPanState.startY;
-            scrollInstant(hoverPanState.startLeft - dx, hoverPanState.startTop - dy);
-            return;
-        }
-        // غير كده: المتصفح يعمل native pan-x
-    }, { passive: false });
-
-    const endPinch = (e) => {
-        if (!e.touches || e.touches.length < 2) pinch = null;
-        if (!e.touches || e.touches.length === 0) hoverPanState = null;
+    const onPinchMove = (e) => {
+        if (e.touches.length !== 2) return;
+        if (!pinch) pinch = { startDist: getTouchDist(e.touches), startZoom: currentSvgZoom };
+        e.preventDefault();
+        if (pinch.startDist <= 0) return;
+        const dist = getTouchDist(e.touches);
+        const scale = dist / pinch.startDist;
+        const newZoom = Math.max(MIN_SVG_ZOOM, Math.min(MAX_SVG_ZOOM, pinch.startZoom * scale));
+        const mid = getMid(e.touches);
+        zoomAtClientPoint(newZoom, mid.x, mid.y);
     };
-    container.addEventListener('touchend', endPinch, { passive: true });
-    container.addEventListener('touchcancel', () => { pinch = null; hoverPanState = null; }, { passive: true });
+
+    const onTouchStart = (e) => {
+        if (e.touches.length === 2) {
+            pinch = { startDist: getTouchDist(e.touches), startZoom: currentSvgZoom };
+            container.addEventListener('touchmove', onPinchMove, { passive: false });
+        }
+    };
+    const onTouchEnd = (e) => {
+        if (!e.touches || e.touches.length < 2) {
+            pinch = null;
+            container.removeEventListener('touchmove', onPinchMove);
+        }
+    };
+
+    container.addEventListener('touchstart', onTouchStart, { passive: true });
+    container.addEventListener('touchend', onTouchEnd, { passive: true });
+    container.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
     // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
     const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
         '#fixed-controls-layer, #js-toggle-container, .scroll-handle, ' +
-        '.drag-overlay, .api-error-group, .no-results-group';
+        '.drag-overlay, .api-error-group, .no-results-group, #wood-html-layer .wood-card';
 
     let dragging = false;
     let lastX = 0, lastY = 0;

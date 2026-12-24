@@ -14,9 +14,10 @@ export function applyGroupLocks() {
     document.querySelectorAll('.group-btn').forEach(btn => {
         const group = btn.getAttribute('data-group');
         const allowedList = GROUP_ACCESS[group];
-        const isLocked = Array.isArray(allowedList) && !allowedList.includes(currentHex);
+        const isLocked = Array.isArray(allowedList) && allowedList.indexOf(currentHex) === -1;
 
-        btn.querySelector('.group-lock')?.remove();
+        var _oldLock = btn.querySelector('.group-lock');
+        if (_oldLock) _oldLock.remove();
         btn.classList.toggle('locked', isLocked);
 
         if (isLocked) {
@@ -57,7 +58,7 @@ export function setupGroupSelectionButtons() {
             const currentHex = getStaticHexId();
             const allowedList = GROUP_ACCESS[group];
 
-            if (Array.isArray(allowedList) && !allowedList.includes(currentHex)) {
+            if (Array.isArray(allowedList) && allowedList.indexOf(currentHex) === -1) {
                 alert(`🔒 هذه المجموعة مقفلة.\n\nرقمك (HEX ID): ${currentHex}\n\nتواصل مع المسؤول لتفعيل رقمك والدخول لهذه المجموعة.`);
                 return;
             }
@@ -171,8 +172,6 @@ export function setupBackButtonInSVG(getCurrentFolder, setCurrentFolder, updateW
 // ============================================
 let netButtonWired = false;
 
-// حالات الزر — الأيقونة + النص (السطرين الأولانيين)
-// 🔄 و 👆 موجودين كـ <tspan> جوه #net-check-hint في index.html ومش بنلمسهم هنا
 const NET_STATES = {
     online:   { icon: '🌐',    label: 'ON'  },
     offline:  { icon: '❌️🌐',  label: 'OFF' },

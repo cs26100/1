@@ -1,7 +1,7 @@
 // ============================================
 // pdf-viewer.js - معاينة PDF وفتحه بطرق متعددة
 // ============================================
-console.log('%c[pdf-viewer] v2.1 — image fallback + pdfjs fallback', 'color:#0f0;font-weight:bold');
+console.log('%c[pdf-viewer] v2.2 — image fallback + pdfjs fallback', 'color:#0f0;font-weight:bold');
 
 import { NAV_STATE } from '../core/config.js';
 import { pushNavigationState, popNavigationState, getCurrentNavigationState, registerBackLayer } from '../core/navigation.js';
@@ -98,7 +98,6 @@ function loadImage(url) {
 const previewErrorMessage = (error) =>
     error && error.name === 'MissingPDFException' ? '❌ الملف غير موجود' : '❌ فشل التحميل';
 
-// ✅ يتحمل ?v=... و #... في الآخر
 const isPdfPath = (path) => /\.pdf(?:[?#].*)?$/i.test(String(path || '').trim());
 const NO_PREVIEW_TEXT = '📎 لا توجد معاينة لهذا النوع من الملفات';
 
@@ -126,7 +125,6 @@ export async function showPDFPreview(item) {
     popup.style.display = 'flex';
 
     if (filenameEl) filenameEl.textContent = fileName.length > 30 ? fileName.substring(0, 27) + '...' : fileName;
-    // ✅ reset النص في كل مرة
     if (loading) {
         loading.classList.remove('hidden');
         loading.style.display = 'block';
@@ -216,8 +214,10 @@ export function closePDFPreview() {
         const context = canvas.getContext('2d');
         context.clearRect(0, 0, canvas.width, canvas.height);
         const parent = canvas.parentNode;
-        parent.querySelector('img[alt^="معاينة"]')?.remove();
-        parent.querySelector('.preview-error-msg')?.remove();
+        var _oldImg = parent.querySelector('img[alt^="معاينة"]');
+        if (_oldImg) _oldImg.remove();
+        var _oldErr = parent.querySelector('.preview-error-msg');
+        if (_oldErr) _oldErr.remove();
     }
     currentPreviewItem = null;
     const topAfter = getCurrentNavigationState();
@@ -241,7 +241,6 @@ export function showOpenOptions(item) {
     popup.style.display = 'flex';
 
     if (filenameEl) filenameEl.textContent = fileName.length > 40 ? fileName.substring(0, 37) + '...' : fileName;
-    // ✅ reset نص التحميل في كل مرة (ده كان سبب ظهور "لا توجد معاينة" القديمة)
     if (loading) {
         loading.classList.remove('hidden');
         loading.style.display = 'block';

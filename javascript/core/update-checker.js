@@ -7,7 +7,7 @@ import { isNativeApp, getPlugin } from '../features/sync-local.js';
 
 const API = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}`;
 const RELEASE_CACHE_KEY = 'app_release_cache';
-const RELEASE_TTL_MS = 60 * 60 * 1000; // ✅ كان 30 دقيقة — بقى ساعة
+const RELEASE_TTL_MS = 60 * 60 * 1000;
 const BUTTON_TEXT_MAX_WIDTH = 360;
 const CACHE_NAME_RE = /^semester-1-cache-v(\d+)$/;
 
@@ -49,19 +49,26 @@ const siteLabel = createLabel('update-btn-text');
 const appLabel = createLabel('app-btn-text');
 
 async function githubJson(url) {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
+    let controller = null;
+    let timer = null;
     try {
-        const res = await fetch(url, {
+        if (typeof AbortController !== 'undefined') {
+            controller = new AbortController();
+            timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, 10000);
+        }
+    } catch (e) { controller = null; }
+    try {
+        const opts = {
             cache: 'no-store',
-            headers: { Accept: 'application/vnd.github.v3+json' },
-            signal: ctrl.signal
-        });
+            headers: { Accept: 'application/vnd.github.v3+json' }
+        };
+        if (controller) opts.signal = controller.signal;
+        const res = await fetch(url, opts);
         if (res.status === 404) return null;
         if (!res.ok) throw new Error(`GitHub API ${res.status}`);
         return await res.json();
     } finally {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
     }
 }
 
@@ -236,7 +243,8 @@ function renderAppButton() {
             text = `📱 تحميل التطبيق ${tagLabel(release.tag)}`;
         }
     }
-    document.getElementById('app-btn')?.classList.toggle('has-update', hasUpdate);
+    var _appBtnEl = document.getElementById('app-btn');
+    if (_appBtnEl) _appBtnEl.classList.toggle('has-update', hasUpdate);
     appLabel.setBase(text);
     return hasUpdate;
 }

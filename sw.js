@@ -1,8 +1,18 @@
 // ====================================
 // sw.js - Service Worker
 // ====================================
+if (typeof Promise !== 'undefined' && !Promise.prototype.finally) {
+    Promise.prototype.finally = function (cb) {
+        var P = this.constructor;
+        return this.then(
+            function (v) { return P.resolve(cb()).then(function () { return v; }); },
+            function (e) { return P.resolve(cb()).then(function () { throw e; }); }
+        );
+    };
+}
+
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v6';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v116';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -23,6 +33,7 @@ const urlsToCache = [
    './tracker.js',
    './script.js',
    './javascript/core/config.js',
+   './javascript/core/compat.js',
    './javascript/core/utils.js',
    './javascript/core/navigation.js',
    './javascript/core/group-loader.js',
@@ -42,14 +53,13 @@ const urlsToCache = [
    './javascript/features/preload.js',
    './javascript/features/svg-processor.js',
    './javascript/features/sync-local.js',
-   './image/0.webp',
    './image/wood.webp',
 ];
 
 const OFFLINE_HTML = `<!DOCTYPE html>
 <html dir="rtl" lang="ar"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>وضع Offline</title><style>body{font-family:Arial,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;text-align:center}.container{max-width:500px;padding:40px}h1{font-size:48px;margin:0}p{font-size:18px;margin:20px 0}button{background:white;color:#667eea;border:none;padding:15px 30px;font-size:16px;border-radius:8px;cursor:pointer;margin-top:20px}button:hover{background:#f0f0f0}</style></head><body><div class="container"><h1>🔌 وضع Offline</h1><p>لا يوجد اتصال بالإنترنت</p><p>تأكد من اتصالك بالشبكة ثم حاول مرة أخرى</p><button onclick="location.reload()">🔄 إعادة المحاولة</button></div></body></html>`;
 
-const isOurCache = (key) => key.startsWith(CACHE_FAMILY + '-');
+const isOurCache = (key) => key.indexOf(CACHE_FAMILY + '-') === 0;
 
 function keepAlive(event, promise) {
     try { event.waitUntil(promise); } catch (e) {}
@@ -70,9 +80,9 @@ function canCacheShell(response) {
 function shouldCacheShell(url) {
     try {
         const pathname = new URL(url).pathname;
-        if (pathname.includes('sw.js')) return false;
-        if (pathname.includes('/javascript/')) return true;
-        if (pathname.includes('/image/')) return true;
+        if (pathname.indexOf('sw.js') !== -1) return false;
+        if (pathname.indexOf('/javascript/') !== -1) return true;
+        if (pathname.indexOf('/image/') !== -1) return true;
         return /\.(html|css|js|webp|png|jpg|jpeg|svg|pdf|json)$/.test(pathname);
     } catch (e) {
         return false;
@@ -132,30 +142,41 @@ function precacheAll() {
         const failed = [];
         let done = 0;
 
-        await Promise.all(urlsToCache.map(async url => {
-            const fileName = url.split('/').pop() || 'index.html';
-            try {
-                const existing = await cache.match(url);
-                if (existing) {
-                    done++;
-                    broadcast({ type: 'PRECACHE_PROGRESS', done, total, file: fileName, cached: true });
-                    return;
+        // ✅ concurrency=4 بدل ما كل الملفات تبدأ مع بعض
+        const CONCURRENCY = 4;
+        let _idx = 0;
+        async function _worker() {
+            while (true) {
+                const i = _idx++;
+                if (i >= urlsToCache.length) return;
+                const url = urlsToCache[i];
+                const fileName = url.split('/').pop() || 'index.html';
+                try {
+                    const existing = await cache.match(url);
+                    if (existing) {
+                        done++;
+                        broadcast({ type: 'PRECACHE_PROGRESS', done, total, file: fileName, cached: true });
+                        continue;
+                    }
+                    const request = new Request(url, { cache: 'reload' });
+                    const response = await fetch(request);
+                    if (response.ok) await cache.put(request, response);
+                    else failed.push(url);
+                } catch (err) {
+                    failed.push(url);
+                    console.warn(`⚠️ فشل تخزين: ${url}`);
                 }
-
-                const request = new Request(url, { cache: 'reload' });
-                const response = await fetch(request);
-                if (response.ok) await cache.put(request, response);
-                else failed.push(url);
-            } catch (err) {
-                failed.push(url);
-                console.warn(`⚠️ فشل تخزين: ${url}`);
+                done++;
+                broadcast({ type: 'PRECACHE_PROGRESS', done, total, file: fileName });
             }
-            done++;
-            broadcast({ type: 'PRECACHE_PROGRESS', done, total, file: fileName });
-        }));
+        }
+        await Promise.all(Array.from({ length: CONCURRENCY }, _worker));
 
         await broadcast({ type: 'PRECACHE_DONE', total, failed });
-    })().finally(() => { precacheRun = null; });
+    })().then(
+        function (v) { precacheRun = null; return v; },
+        function (e) { precacheRun = null; throw e; }
+    );
 
     return precacheRun;
 }
@@ -165,7 +186,7 @@ async function warmUrls(urls) {
     await Promise.all(urls.map(async raw => {
         try {
             const url = new URL(raw);
-            if (url.protocol !== 'https:' || !WARM_HOSTS.includes(url.hostname)) return;
+            if (url.protocol !== 'https:' || WARM_HOSTS.indexOf(url.hostname) === -1) return;
             const response = await fetch(new Request(url.href, { mode: 'cors', credentials: 'omit', cache: 'no-store' }));
             if (response.ok) await saveContent(url.href, response);
         } catch (e) {
@@ -207,7 +228,8 @@ async function staleWhileRevalidate(event) {
         return fetch(request).catch(async () => (await caches.match(request)) || offlineResponse(request));
     }
 
-    const cached = await caches.match(request);
+    const shellCache = await caches.open(CACHE_NAME);
+    const cached = await shellCache.match(request);
 
     const update = fetch(request).then(response => {
         if (shouldCacheShell(request.url) && canCacheShell(response)) {
@@ -224,10 +246,10 @@ async function staleWhileRevalidate(event) {
     return update.catch(() => offlineResponse(request));
 }
 
-// ✅ shell cache-first: يجيب من الكاش فوراً بدون أي fetch في الخلفية
 async function shellCacheFirst(event) {
     const request = event.request;
-    const cached = await caches.match(request, { ignoreSearch: true });
+    const shellCache = await caches.open(CACHE_NAME);
+    const cached = await shellCache.match(request, { ignoreSearch: true });
     if (cached) return cached;
 
     try {
@@ -300,11 +322,11 @@ self.addEventListener('fetch', event => {
     if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
 
     const url = new URL(request.url);
-    if (url.pathname.endsWith('/sw.js')) return;
+    if (url.pathname.slice(-6) === '/sw.js') return;
 
     if (url.hostname === API_HOST && /\/(commits|releases)\//.test(url.pathname)) return;
 
-    if (request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname === '/') {
+    if (request.mode === 'navigate' || url.pathname.slice(-5) === '.html' || url.pathname === '/') {
         const networkUpdate = fetch(request, { cache: 'no-store' })
             .then(response => {
                 if (canCacheShell(response)) {
@@ -330,7 +352,6 @@ self.addEventListener('fetch', event => {
     }
 
     if (url.origin === self.location.origin) {
-        // ✅ cache-first بدون fetch في الخلفية
         event.respondWith(shellCacheFirst(event));
     } else if (url.hostname === API_HOST) {
         event.respondWith(networkFirst(event));
@@ -379,4 +400,4 @@ self.addEventListener('message', event => {
     }
 });
 
-console.log(`%c✅ Service Worker v3.5 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');
+console.log(`%c✅ Service Worker v3.6 محمّل - الكاش: ${CACHE_NAME}`, 'color: #00ff00; font-weight: bold;');

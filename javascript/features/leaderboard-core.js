@@ -5,16 +5,10 @@
 import { FORMSPREE_URL } from '../core/config.js';
 import { getPlayerName, getDeviceId } from '../core/utils.js';
 
-// ─── ثوابت ─────────────────────
 export const LEADERBOARD_CACHE_KEY = 'leaderboard_top5_cache';
-export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000; // 5 دقائق
+export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000;
 export const MAX_CLOUD_SCORES = 5;
 
-// ════════════════════════════
-// 🏆 قائمة المتصدرين (تُعدَّل يدوياً)
-// ════════════════════════════
-// ملاحظة: القائمة دي يدوية (مش بتتجاب من السحابة). النتايج الجديدة بتتبعت
-// لـ Formspree كـ beacon للمراجعة، وأدمن الموقع بيحدّث القائمة دي يدوياً.
 const MANUAL_LEADERBOARD = [
     { name: "جورج رضا", score: 397 },
     { name: "محى", score: 49 },
@@ -23,7 +17,6 @@ const MANUAL_LEADERBOARD = [
     { name: "كيرو", score: 0 }
 ];
 
-// ─── كائن إدارة الكاش المحلي ─────────────
 export const LeaderboardCache = {
     save(top5) {
         try {
@@ -46,8 +39,8 @@ export const LeaderboardCache = {
                 return null;
             }
             console.log('✅ كاش Top5 صالح');
-            return data ?? null;
-        } catch {
+            return (data === undefined || data === null) ? null : data;
+        } catch (e) {
             return null;
         }
     },
@@ -57,7 +50,6 @@ export const LeaderboardCache = {
     }
 };
 
-// ─── إدارة الرقم القياسي الشخصي ───────────
 export const PersonalRecord = {
     get() {
         return parseInt(localStorage.getItem('personal_best_score') || '0', 10);
@@ -75,9 +67,7 @@ export const PersonalRecord = {
     }
 };
 
-// ─── دوال جلب النتائج ────────────────
 export async function fetchAllCloudScores() {
-    // ⚠️ القائمة يدوية (مفيش جلب فعلي من السحابة)
     const scoresCopy = JSON.parse(JSON.stringify(MANUAL_LEADERBOARD));
     return scoresCopy.sort((a, b) => b.score - a.score);
 }
@@ -89,10 +79,10 @@ export async function fetchTop5(forceCloud = false) {
             return { data: cached, fromCache: true };
         }
     }
-    
+
     const all = await fetchAllCloudScores();
     const top5 = all.slice(0, MAX_CLOUD_SCORES);
-    
+
     if (top5.length) {
         LeaderboardCache.save(top5);
     }
@@ -103,7 +93,6 @@ export async function pruneCloudScores() {
     return Promise.resolve();
 }
 
-// ─── إرسال النتيجة الجديدة ──────────────
 export async function sendScoreToServer(playerName, playerScore, deviceId) {
     try {
         const formData = new FormData();
@@ -112,8 +101,7 @@ export async function sendScoreToServer(playerName, playerScore, deviceId) {
         formData.append('Score', playerScore);
         formData.append('Device_ID', deviceId);
         formData.append('Timestamp', new Date().toLocaleString('ar-EG'));
-        
-        // ✅ فحص نتيجة sendBeacon (بترجع false لو فشلت — مثلاً الحجم كبير)
+
         const queued = navigator.sendBeacon(FORMSPREE_URL, formData);
         if (!queued) {
             console.warn('⚠️ sendBeacon رجع false — النتيجة لم تُرسل');

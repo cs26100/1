@@ -5,7 +5,6 @@
 import { fetchTop5, LeaderboardCache, PersonalRecord } from './leaderboard-core.js';
 import { escapeHTML } from '../core/utils.js';
 
-// عرض قائمة Top5 في عنصر HTML (يستخدم في overlay)
 export function renderLeaderboard(listEl, top5, currentDeviceId) {
     if (!listEl) return;
     if (!top5.length) {
@@ -16,8 +15,9 @@ export function renderLeaderboard(listEl, top5, currentDeviceId) {
         </li>`;
         return;
     }
+    const _medals = ['🥇', '🥈', '🥉'];
     listEl.innerHTML = top5.map((e, i) => {
-        const medal = ['🥇', '🥈', '🥉'][i] ?? '';
+        const medal = (_medals[i] !== undefined) ? _medals[i] : '';
         const topClass = i < 3 ? `top${i + 1}` : '';
         const cur = e.device_id === currentDeviceId ? 'current-player' : '';
         return `<li class="leaderboard-item ${topClass} ${cur}">
@@ -28,7 +28,6 @@ export function renderLeaderboard(listEl, top5, currentDeviceId) {
     }).join('');
 }
 
-// عرض القائمة الحية تحت اللعبة مع حالة التحديث
 export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache = false, statusEl = null) {
     if (!listEl) return;
     if (!top5.length) {
@@ -55,7 +54,6 @@ export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache =
     }
 }
 
-// تحميل القائمة الحية (مرحلتان: كاش فوري ثم سحابة)
 export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = null) {
     const cached = LeaderboardCache.load();
     if (cached) {
@@ -68,7 +66,7 @@ export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = nu
     try {
         const { data, fromCache } = await fetchTop5(!!cached);
         renderLiveLeaderboard(listEl, data, currentDeviceId, fromCache, statusEl);
-    } catch {
+    } catch (e) {
         if (statusEl) {
             statusEl.textContent = '❌ خطأ';
             statusEl.className = 'live-lb-status error';
@@ -76,7 +74,6 @@ export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = nu
     }
 }
 
-// تحديث عرض الرقم القياسي في الواجهة
 export function refreshPersonalRecordUI(elementId = 'personalRecordValue') {
     const el = document.getElementById(elementId);
     if (el) el.textContent = PersonalRecord.get();

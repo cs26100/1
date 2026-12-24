@@ -4,6 +4,8 @@
 import { TREE_API_URL, NAV_STATE } from './config.js';
 import { resetNavigationTo, goToWood } from './navigation.js';
 import { setCurrentGroup, setGlobalFileTree, globalFileTree } from './state.js';
+import { setSvgHref } from './compat.js';
+import { getCumulativeTranslate } from './utils.js';
 
 import { generateGroupSVG } from './svg-generator.js';
 import { GROUP_DATA } from '../groups-data.js';
@@ -16,7 +18,6 @@ const TREE_CACHE_KEY = 'cs26_tree_cache';
 const LOCAL_FILES_KEY = 'cs26_local_files';
 const TREE_REFRESH_DEBOUNCE_MS = 3000;
 
-// ✅ throttling للـ background sync (مرة كل ساعة) إلا لو الشجرة محلية فقط
 const SYNC_LAST_KEY = 'cs26_last_bg_sync';
 const SYNC_MIN_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -26,15 +27,20 @@ let bootMode = 'normal';
 let loadSessionId = 0;
 let lastUserInteractionAt = Date.now();
 
-// ✅ مهم: تعريف الحالة (كان ناقص وسبب ReferenceError)
 let _treeFromLocalOnly = false;
+
+// ── lazy loading للخرائط ──────────────────────────
+let _mapImages = [];
+let _lazyWired = false;
+let _nearBuffer = 1200;
+let _loadingHidden = false;
+let _maybeFinishTimer = null;
 
 if (typeof document !== 'undefined') {
     document.addEventListener('click', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
     document.addEventListener('touchstart', () => { lastUserInteractionAt = Date.now(); }, { capture: true, passive: true });
 }
 
-// ---------- الكاش ----------
 function getCachedTree() {
     try {
         const raw = localStorage.getItem(TREE_CACHE_KEY);
@@ -70,9 +76,7 @@ function buildTreeFromLocalFiles() {
     } catch (e) { return []; }
 }
 
-// ---------- الجلب ----------
 export function fetchGlobalTree({ force = false } = {}) {
-    // ✅ لو المعروض حالياً ملفات محلية فقط، نجبر المحاولة من GitHub
     if (_treeFromLocalOnly) force = true;
 
     if (globalFileTree.length > 0 && !force) return Promise.resolve({ ok: true, changed: false });
@@ -94,7 +98,10 @@ export function fetchGlobalTree({ force = false } = {}) {
     }
 
     if (!treePromise) {
-        treePromise = loadGlobalTree().finally(() => { treePromise = null; });
+        treePromise = loadGlobalTree().then(
+            function (r) { treePromise = null; return r; },
+            function (err) { treePromise = null; throw err; }
+        );
     }
 
     return treePromise.then(result => {
@@ -123,11 +130,19 @@ async function loadGlobalTree() {
         return { ok: true, changed: false, offline: true };
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TREE_TIMEOUT_MS);
+    let controller = null;
+    let timer = null;
+    try {
+        if (typeof AbortController !== 'undefined') {
+            controller = new AbortController();
+            timer = setTimeout(() => { try { controller.abort(); } catch (e) {} }, TREE_TIMEOUT_MS);
+        }
+    } catch (e) { controller = null; }
 
     try {
-        const response = await fetch(TREE_API_URL, { signal: controller.signal, cache: 'no-store' });
+        const opts = { cache: 'no-store' };
+        if (controller) opts.signal = controller.signal;
+        const response = await fetch(TREE_API_URL, opts);
         if (!response.ok) throw new Error(`API status ${response.status}`);
 
         const data = await response.json();
@@ -144,11 +159,10 @@ async function loadGlobalTree() {
         console.warn("⚠️ فشل جلب الشجرة (هيتم الاعتماد على الكاش):", err.message);
         return { ok: false, changed: false };
     } finally {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
     }
 }
 
-// ---------- اختيار المجموعة ----------
 export function saveSelectedGroup(group) { setCurrentGroup(group); }
 
 export function loadSelectedGroup() {
@@ -157,7 +171,6 @@ export function loadSelectedGroup() {
     return false;
 }
 
-// ---------- شاشة التحميل ----------
 export function showLoadingScreen(groupLetter) {
     const loadingOverlay = document.getElementById('loading-overlay');
     if (!loadingOverlay) return;
@@ -193,18 +206,22 @@ export function hideLoadingScreen() {
     if (textElement) textElement.style.display = 'none';
 }
 
+function _bulbOn(id) {
+    const b = document.getElementById(id);
+    if (b) b.classList.add('on');
+}
+
 export function updateLoadProgress() {
     if (loadingProgress.totalSteps === 0) return;
     const progress = (loadingProgress.completedSteps / loadingProgress.totalSteps) * 100;
     loadingProgress.currentPercentage = Math.min(100, Math.round(progress));
     const percentage = loadingProgress.currentPercentage;
-    if (percentage >= 20) document.getElementById('bulb-4')?.classList.add('on');
-    if (percentage >= 40) document.getElementById('bulb-3')?.classList.add('on');
-    if (percentage >= 60) document.getElementById('bulb-2')?.classList.add('on');
-    if (percentage >= 80) document.getElementById('bulb-1')?.classList.add('on');
+    if (percentage >= 20) _bulbOn('bulb-4');
+    if (percentage >= 40) _bulbOn('bulb-3');
+    if (percentage >= 60) _bulbOn('bulb-2');
+    if (percentage >= 80) _bulbOn('bulb-1');
 }
 
-// ---------- توليد SVG ----------
 export async function loadGroupSVG(groupLetter) {
     const groupContainer = document.getElementById('group-specific-content');
     if (!groupContainer) return;
@@ -230,7 +247,7 @@ export async function loadGroupSVG(groupLetter) {
         imageUrlsToLoad = ['image/wood.webp'];
         injectedImages.forEach(img => {
             const src = img.getAttribute('data-src');
-            if (src && !imageUrlsToLoad.includes(src)) imageUrlsToLoad.push(src);
+            if (src && imageUrlsToLoad.indexOf(src) === -1) imageUrlsToLoad.push(src);
         });
 
         loadingProgress.totalSteps = 1 + imageUrlsToLoad.length;
@@ -243,7 +260,6 @@ export async function loadGroupSVG(groupLetter) {
     }
 }
 
-// ---------- التحميل العادي ----------
 export async function initializeGroup(groupLetter) {
     bootMode = 'normal';
     saveSelectedGroup(groupLetter);
@@ -259,13 +275,14 @@ export async function initializeGroup(groupLetter) {
     resetNavigationTo(NAV_STATE.WOOD_VIEW, { group: groupLetter });
     showLoadingScreen(groupLetter);
 
-    await fetchGlobalTree();
     await loadGroupSVG(groupLetter);
     updateDynamicSizes();
+
+    fetchGlobalTree().catch(function () {});
+
     await loadImages();
 }
 
-// ---------- التحميل السريع ----------
 export async function initializeGroupFast(groupLetter) {
     const cachedTree = getCachedTree();
     const localFiles = buildTreeFromLocalFiles();
@@ -327,11 +344,9 @@ export async function initializeGroupFast(groupLetter) {
     return true;
 }
 
-// ---------- المزامنة الصامتة ----------
 function scheduleBackgroundSync(groupLetter) {
     const run = async () => {
         try {
-            // ✅ throttle: مرة واحدة كل ساعة — إلا لو الشجرة محلية فقط
             const last = parseInt(localStorage.getItem(SYNC_LAST_KEY) || '0', 10);
             if (!_treeFromLocalOnly && Date.now() - last < SYNC_MIN_INTERVAL_MS) return;
             localStorage.setItem(SYNC_LAST_KEY, String(Date.now()));
@@ -351,8 +366,10 @@ function scheduleBackgroundSync(groupLetter) {
             }
 
             try {
-                const reg = await navigator.serviceWorker?.getRegistration();
-                reg?.update();
+                if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+                    var _reg = await navigator.serviceWorker.getRegistration();
+                    if (_reg && _reg.update) _reg.update();
+                }
             } catch (e) {}
 
             try {
@@ -381,7 +398,6 @@ function scheduleBackgroundSync(groupLetter) {
     }, 1000);
 }
 
-// ---------- تحميل الصور ----------
 function showMissingImageNotice(imageEl, triedPaths) {
     const parent = imageEl.parentNode;
     if (!parent || parent.querySelector('.map-image-missing')) return;
@@ -407,6 +423,117 @@ function showMissingImageNotice(imageEl, triedPaths) {
     imageEl.insertAdjacentElement('afterend', t);
 }
 
+function layoutMapImages() {
+    const mainSvg = document.getElementById('main-svg');
+    if (!mainSvg) return;
+    _mapImages = [];
+    const imgs = mainSvg.querySelectorAll('#group-specific-content image[data-src]');
+    imgs.forEach(function (si) {
+        const url = si.getAttribute('data-src');
+        if (!url) return;
+        const x = parseFloat(si.getAttribute('x')) || 0;
+        const cum = getCumulativeTranslate(si);
+        const w = parseFloat(si.getAttribute('width')) || 1024;
+        _mapImages.push({ el: si, url: url, absX: cum.x + x, w: w, loaded: false, loading: false });
+    });
+}
+
+function loadOneMapImage(entry) {
+    if (!entry || entry.loaded || entry.loading) return;
+    entry.loading = true;
+    const img = new Image();
+    img.onload = function () {
+        entry.loading = false;
+        entry.loaded = true;
+        setSvgHref(entry.el, img.src);
+        entry.el.removeAttribute('data-src');
+        loadingProgress.completedSteps++;
+        updateLoadProgress();
+    };
+    img.onerror = function () {
+        entry.loading = false;
+        entry.loaded = true;
+        entry.el.style.display = 'none';
+        entry.el.removeAttribute('data-src');
+    };
+    img.src = entry.url;
+}
+
+function unloadMapImage(entry) {
+    if (!entry || !entry.loaded) return;
+    const si = entry.el;
+    if (si.getAttribute('data-src') !== entry.url) {
+        si.setAttribute('data-src', entry.url);
+        si.removeAttribute('href');
+        if (si.removeAttributeNS) {
+            try { si.removeAttributeNS('http://www.w3.org/1999/xlink', 'href'); } catch (e) {}
+        }
+    }
+    entry.loaded = false;
+}
+
+function updateVisibleMapImages() {
+    if (!_mapImages.length) return;
+    const sc = document.getElementById('scroll-container');
+    if (!sc) return;
+    const mainSvg = document.getElementById('main-svg');
+    if (!mainSvg) return;
+
+    const vb = mainSvg.viewBox && mainSvg.viewBox.baseVal;
+    const svgW = (vb && vb.width) || mainSvg.getBoundingClientRect().width || 1024;
+    const visibleW = sc.clientWidth || 1024;
+    const rect = mainSvg.getBoundingClientRect();
+    const scale = rect.width > 0 ? svgW / rect.width : 1;
+    const left = sc.scrollLeft * scale;
+    const right = left + visibleW * scale;
+
+    const visible = [];
+    const hidden = [];
+    _mapImages.forEach(function (entry) {
+        const entryLeft = entry.absX;
+        const entryRight = entry.absX + entry.w;
+        if (entryRight >= left - _nearBuffer && entryLeft <= right + _nearBuffer) {
+            visible.push(entry);
+        } else {
+            hidden.push(entry);
+        }
+    });
+
+    visible.forEach(loadOneMapImage);
+    hidden.forEach(unloadMapImage);
+
+    if (!_loadingHidden && visible.length > 0) {
+        const first = visible[0];
+        if (first.loaded) maybeFinishLoading();
+    }
+}
+
+function maybeFinishLoading() {
+    if (_loadingHidden) return;
+    if (bootMode === 'fast') return;
+    _loadingHidden = true;
+    clearTimeout(_maybeFinishTimer);
+    finishLoading();
+}
+
+function wireLazyMapImages() {
+    if (_lazyWired) return;
+    _lazyWired = true;
+    const sc = document.getElementById('scroll-container');
+    if (!sc) return;
+    let raf = null;
+    sc.addEventListener('scroll', function () {
+        if (raf) return;
+        raf = requestAnimationFrame(function () {
+            raf = null;
+            updateVisibleMapImages();
+        });
+    }, { passive: true });
+    window.addEventListener('resize', function () {
+        updateVisibleMapImages();
+    }, { passive: true });
+}
+
 export async function loadImages() {
     const sessionId = ++loadSessionId;
     const localBootMode = bootMode;
@@ -414,47 +541,35 @@ export async function loadImages() {
     const mainSvg = document.getElementById('main-svg');
     if (!mainSvg) return;
 
-    if (imageUrlsToLoad.length === 0) {
-        if (localBootMode !== 'fast' && sessionId === loadSessionId) finishLoading();
-        return;
-    }
+    layoutMapImages();
+    wireLazyMapImages();
 
-    const svgImages = [...mainSvg.querySelectorAll('image[data-src]')];
-    if (svgImages.length === 0) {
-        if (localBootMode !== 'fast' && sessionId === loadSessionId) finishLoading();
-        return;
-    }
-
-    let loadedCount = 0;
-    const total = svgImages.length;
-
-    svgImages.forEach(si => {
+    const nonMapImages = [...mainSvg.querySelectorAll('#files-list-container image[data-src]')];
+    nonMapImages.forEach(function (si) {
         const url = si.getAttribute('data-src');
+        if (!url) return;
         const img = new Image();
-
-        img.onload = () => {
+        img.onload = function () {
             if (sessionId !== loadSessionId) return;
-            si.setAttribute('href', img.src);
+            setSvgHref(si, img.src);
             si.removeAttribute('data-src');
-            loadedCount++;
-            loadingProgress.completedSteps++;
-            updateLoadProgress();
-            if (loadedCount === total && localBootMode !== 'fast') finishLoading();
         };
-
-        img.onerror = () => {
-            if (sessionId !== loadSessionId) return;
-            si.style.display = 'none';
-            si.removeAttribute('data-src');
-            if (si.closest('#group-specific-content')) showMissingImageNotice(si, [url]);
-            loadedCount++;
-            loadingProgress.completedSteps++;
-            updateLoadProgress();
-            if (loadedCount === total && localBootMode !== 'fast') finishLoading();
-        };
-
         img.src = url;
     });
+
+    _loadingHidden = false;
+
+    if (_mapImages.length === 0) {
+        if (localBootMode !== 'fast' && sessionId === loadSessionId) maybeFinishLoading();
+        return;
+    }
+
+    updateVisibleMapImages();
+
+    clearTimeout(_maybeFinishTimer);
+    _maybeFinishTimer = setTimeout(function () {
+        if (sessionId === loadSessionId) maybeFinishLoading();
+    }, 2500);
 }
 
 async function finishLoading() {
@@ -469,13 +584,15 @@ async function finishLoading() {
     loadingProgress.currentPercentage = 100;
     updateLoadProgress();
 
-    const { scan } = await import('../features/svg-processor.js');
-    const { updateWoodInterface } = await import('../ui/wood-interface.js');
+    try {
+        const { scan } = await import('../features/svg-processor.js');
+        scan();
+    } catch (e) {}
+    try {
+        const { updateWoodInterface } = await import('../ui/wood-interface.js');
+        updateWoodInterface().catch(function () {});
+    } catch (e) {}
 
-    await fetchGlobalTree();
-    updateDynamicSizes();
-    scan();
-    updateWoodInterface();
     goToWood();
 
     const mainSvg = document.getElementById('main-svg');
@@ -487,13 +604,12 @@ async function finishLoading() {
     hideLoadingScreen();
 }
 
-// ---------- ضبط أبعاد SVG ----------
 export function updateDynamicSizes() {
     const mainSvg = document.getElementById('main-svg');
     if (!mainSvg) return;
 
-    const allImages = mainSvg.querySelectorAll('image[width][height]');
-    if (allImages.length === 0) return;
+const allImages = mainSvg.querySelectorAll('image[width][height]');
+  if (allImages.length === 0) return;
 
     let maxX = 0, maxY = 0, minX = 0;
     allImages.forEach(img => {

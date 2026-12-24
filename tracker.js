@@ -49,7 +49,7 @@ const UserTracker = {
                 pixelRatio: window.devicePixelRatio,
                 userAgent: navigator.userAgent,
                 language: navigator.language,
-                languages: navigator.languages?.join(',') || 'N/A',
+                languages: (navigator.languages && navigator.languages.join) ? navigator.languages.join(',') : 'N/A',
                 platform: navigator.platform,
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 canvas: await this.getCanvasFingerprint(),
@@ -142,22 +142,22 @@ const UserTracker = {
 
     getBrowserInfo() {
         const ua = navigator.userAgent;
-        if (ua.includes('SamsungBrowser')) return 'Samsung Internet';
-        if (ua.includes('Edg')) return 'Edge';
-        if (ua.includes('OPR') || ua.includes('Opera')) return 'Opera';
-        if (ua.includes('Firefox') || ua.includes('FxiOS')) return 'Firefox';
-        if (ua.includes('Chrome') || ua.includes('CriOS')) return 'Chrome';
-        if (ua.includes('Safari')) return 'Safari';
+        if (ua.indexOf('SamsungBrowser') !== -1) return 'Samsung Internet';
+        if (ua.indexOf('Edg') !== -1) return 'Edge';
+        if (ua.indexOf('OPR') !== -1 || ua.indexOf('Opera') !== -1) return 'Opera';
+        if (ua.indexOf('Firefox') !== -1 || ua.indexOf('FxiOS') !== -1) return 'Firefox';
+        if (ua.indexOf('Chrome') !== -1 || ua.indexOf('CriOS') !== -1) return 'Chrome';
+        if (ua.indexOf('Safari') !== -1) return 'Safari';
         return 'Unknown';
     },
 
     getOSInfo() {
         const ua = navigator.userAgent;
-        if (ua.includes('Android')) return 'Android';
+        if (ua.indexOf('Android') !== -1) return 'Android';
         if (/iPhone|iPad|iPod/.test(ua)) return 'iOS';
-        if (ua.includes('Win')) return 'Windows';
-        if (ua.includes('Mac')) return 'MacOS';
-        if (ua.includes('Linux')) return 'Linux';
+        if (ua.indexOf('Win') !== -1) return 'Windows';
+        if (ua.indexOf('Mac') !== -1) return 'MacOS';
+        if (ua.indexOf('Linux') !== -1) return 'Linux';
         return 'Unknown';
     },
 
@@ -276,12 +276,20 @@ document.addEventListener('scroll', (e) => {
     }
 }, true);
 
-window.addEventListener('load', async () => {
-    await UserTracker.generateFingerprint();
-    UserTracker.send("دخول الموقع");
+function _trackerBoot() {
+    UserTracker.generateFingerprint().then(function () {
+        UserTracker.send("دخول الموقع");
+    }).catch(function () {});
+}
+
+window.addEventListener('load', function () {
+    if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(_trackerBoot, { timeout: 4000 });
+    } else {
+        setTimeout(_trackerBoot, 2000);
+    }
 });
 
-// ✅ كان 30000 — قللنا لـ 5 دقايق
 setInterval(() => {
     if (UserTracker.activities.length > 0) {
         UserTracker.send("تحديث دوري", true);
@@ -296,7 +304,6 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-// ✅ إرسال عند الخروج الفعلي
 window.addEventListener('pagehide', () => {
     if (UserTracker.activities.length > 0) {
         UserTracker.send("تقرير النشاط قبل الخروج", true);

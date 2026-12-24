@@ -3,7 +3,6 @@ import { getMapForWeek } from './config.js';
 
 const DEFAULT_SLOT_CLASS = 'o';
 
-// ✅ هل الرابط placeholder فاضي؟ (# / فارغ / X.pdf)
 function isPlaceholder(href) {
   if (!href) return true;
   let h = String(href).trim();
@@ -17,9 +16,12 @@ function getAttrs(item) {
   if (item == null) return { cls: DEFAULT_SLOT_CLASS, href: '' };
 
   if (typeof item === 'string') {
-    // ✅ الاختصار: "o" = {cls:"m ",href:"./X.pdf"}
+    // ✅ "o" و "x" = مساحات فارغة (placeholders)
     if (item === 'o' || item === 'O') {
-      return { cls: 'm ', href: './X.pdf' };
+      return { cls: 'o', href: '' };
+    }
+    if (item === 'x' || item === 'X') {
+      return { cls: 'x', href: '' };
     }
     return { cls: item || DEFAULT_SLOT_CLASS, href: '' };
   }
@@ -62,7 +64,7 @@ export function generateGroupSVG(groupLetter, group) {
 
   if (weekNums.length === 0) return '';
 
-  const maxWeek = Math.max(...weekNums);
+  const maxWeek = Math.max.apply(null, weekNums);
   const outerX = (maxWeek + 1) * WEEK_SPACING;
   let out = `<g transform="translate(${outerX},0)">`;
 

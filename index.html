@@ -140,11 +140,10 @@
       <div class="progress-bar" id="progressBar">0%</div>
     </div>
     <div class="file-status" id="fileStatus">جاري البدء...</div>
-    
-    <!-- ✅ الإعلان أصبح جوة زرار المتابعة -->
+
     <button class="continue-btn" id="continueBtn" style="display: none; flex-direction: column; gap: 5px; padding: 15px;">
       <span>متابعة إلى الموقع ➡️</span>
-<span style="font-size: 12px; opacity: 1; font-weight: bold; color: #b30000;">💡  تظهر هذه الشاشة في أول زيارة فقط، بعد ذلك سيتم التحميل من الذاكرة المحلية فوراً.</span>
+      <span style="font-size: 12px; opacity: 1; font-weight: bold; color: #b30000;">💡 تظهر هذه الشاشة في أول زيارة فقط، بعد ذلك سيتم التحميل من الذاكرة المحلية فوراً.</span>
     </button>
 
     <div class="game-container" id="gameContainer">
@@ -191,6 +190,7 @@
 
 <div id="group-selection-screen">
   <div id="group-selection-content">
+    <img id="main-logo" src="image/0.webp" alt="CS26 Logo" />
     <h1>اختر مجموعتك</h1>
     <div id="group-buttons">
       <button class="group-btn" data-group="A"><span class="group-letter">A</span><span class="group-label">Group A</span></button>
@@ -254,6 +254,7 @@
 </div>
 
 <div id="scroll-container">
+<div id="wood-html-layer"></div>
 <svg id="main-svg" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" height="2454" preserveAspectRatio="xMinYMin meet">
     <defs></defs>
     <g transform="translate(0,0)" id="files-list-container">
@@ -328,7 +329,6 @@ if ('serviceWorker' in navigator) {
   const dismissed = localStorage.getItem('ios_banner_dismissed');
   if (isIOS && !isStandalone && !dismissed) {
     const banner = document.getElementById('ios-install-banner');
-    // ✅ تم تقليل وقت الظهور من 2500ms إلى 500ms
     setTimeout(() => { if (banner) banner.classList.add('show'); }, 500);
     const closeBtn = document.getElementById('ios-banner-close');
     if (closeBtn) {
@@ -346,7 +346,6 @@ if ('serviceWorker' in navigator) {
   var ready = false;
   window.__appBooted = function () { ready = true; };
 
-  // ✅ تم تقليل مهلة الـ Fallback من 5000ms إلى 3000ms
   setTimeout(function () {
     if (ready || window.__appBooted === true) return;
     console.error('⚠️ التطبيق الرئيسي لم يشتغل — تفعيل fallback');

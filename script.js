@@ -2,17 +2,17 @@
 // script.js - نقطة الدخول الرئيسية (ES Module)
 // ============================================
 
+import './javascript/core/compat.js';
 import { setupBackButton } from './javascript/core/navigation.js';
 import { preventInteractionWhenHidden, initWoodUI, updateWelcomeMessages } from './javascript/ui/wood-interface.js';
 import { initPDFViewer } from './javascript/ui/pdf-viewer.js';
 import { initializeGroup } from './javascript/core/group-loader.js';
 import { resetBrowserZoom, setupMouseWheelZoom } from './javascript/core/utils.js';
 
-// ✅ معالجات أخطاء عالمية (للتشخيص + التتبع)
 window.addEventListener('error', (e) => {
     console.error('🔴 Unhandled error:', e.error || e.message);
     try {
-        if (typeof UserTracker !== 'undefined' && UserTracker?.logActivity) {
+        if (typeof UserTracker !== 'undefined' && UserTracker && UserTracker.logActivity) {
             UserTracker.logActivity('JS Error', { message: String(e.message || '').slice(0, 200) });
         }
     } catch (_) {}
@@ -21,17 +21,20 @@ window.addEventListener('error', (e) => {
 window.addEventListener('unhandledrejection', (e) => {
     console.error('🔴 Unhandled rejection:', e.reason);
     try {
-        if (typeof UserTracker !== 'undefined' && UserTracker?.logActivity) {
-            UserTracker.logActivity('JS Rejection', { message: String(e.reason?.message || e.reason || '').slice(0, 200) });
+        if (typeof UserTracker !== 'undefined' && UserTracker && UserTracker.logActivity) {
+            var _reasonMsg = (e.reason && e.reason.message) ? e.reason.message : e.reason;
+            UserTracker.logActivity('JS Rejection', { message: String(_reasonMsg || '').slice(0, 200) });
         }
     } catch (_) {}
 });
 
 const loadUpdater = () => import('./javascript/core/update-checker.js');
-document.getElementById('update-btn')?.addEventListener('click', () => {
+var _updateBtn = document.getElementById('update-btn');
+if (_updateBtn) _updateBtn.addEventListener('click', () => {
     loadUpdater().then(({ checkForUpdates }) => checkForUpdates());
 });
-document.getElementById('app-btn')?.addEventListener('click', () => {
+var _appBtn = document.getElementById('app-btn');
+if (_appBtn) _appBtn.addEventListener('click', () => {
     loadUpdater().then(({ onAppButtonClick }) => onAppButtonClick());
 });
 
@@ -94,8 +97,6 @@ async function autoLoadLastGroup() {
 
     try {
         const mod = await import('./javascript/core/group-loader.js');
-
-        // ✅ المسار السريع أولاً
         let fastOk = false;
         if (typeof mod.initializeGroupFast === 'function') {
             fastOk = await mod.initializeGroupFast(savedGroup);
@@ -195,7 +196,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const preloadDone = localStorage.getItem('preload_done');
 
     if (!preloadDone) {
-        document.getElementById('preload-screen')?.classList.remove('hidden');
+        var _preloadScreen = document.getElementById('preload-screen');
+        if (_preloadScreen) _preloadScreen.classList.remove('hidden');
         import('./javascript/features/preload-game.js')
             .then(({ initPreloadSystem }) => initPreloadSystem())
             .catch(err => console.error('❌ فشل تحميل شاشة الـ preload:', err));
