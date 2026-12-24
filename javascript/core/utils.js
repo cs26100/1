@@ -4,9 +4,6 @@
 import { translationMap, RAW_CONTENT_BASE, THUMBS_DIR } from './config.js';
 import { thumbIndex, globalFileTree } from './state.js';
 
-// ------------------------------
-// 1. HEX ID
-// ------------------------------
 export function getStaticHexId() {
     try {
         const urlHex = new URLSearchParams(location.search).get('hex');
@@ -18,33 +15,26 @@ export function getStaticHexId() {
             u.searchParams.delete('hex');
             history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
         }
-    } catch (e) { /* التخزين مقفول أو URLSearchParams مش موجود */ }
+    } catch (e) {}
 
     let hex = localStorage.getItem('static_hex_id');
     if (!hex) {
         const deviceInfo = [
-            Date.now().toString(),
-            navigator.userAgent,
+            Date.now().toString(), navigator.userAgent,
             screen.width + 'x' + screen.height,
-            window.devicePixelRatio,
-            navigator.language,
+            window.devicePixelRatio, navigator.language,
             Math.random().toString(36).substring(2, 8)
         ].join('|');
-
         let hash = 5381;
         for (let i = 0; i < deviceInfo.length; i++) {
             hash = ((hash << 5) + hash) + deviceInfo.charCodeAt(i);
         }
-
         hex = (hash >>> 0).toString(16).toUpperCase().padStart(8, '0');
         localStorage.setItem('static_hex_id', hex);
     }
     return hex;
 }
 
-// ------------------------------
-// 2. تحويل النصوص والترجمة
-// ------------------------------
 export function normalizeArabic(text) {
     if (!text) return '';
     text = String(text);
@@ -54,8 +44,7 @@ export function normalizeArabic(text) {
         .replace(/[ىي]/g, 'ي')
         .replace(/ة/g, 'ه')
         .replace(/[ًٌٍَُِّْ]/g, '')
-        .toLowerCase()
-        .trim();
+        .toLowerCase().trim();
 }
 
 const translationRules = Object.entries(translationMap).map(([en, ar]) => {
@@ -70,18 +59,13 @@ export function autoTranslate(filename) {
     if (!filename) return '';
     const cached = translateCache.get(filename);
     if (cached !== undefined) return cached;
-
     let arabic = filename.toLowerCase();
     for (const [regex, ar] of translationRules) {
         arabic = arabic.replace(regex, ar);
     }
     arabic = arabic
-        .replace(/\.pdf$/i, '')
-        .replace(/\.webp$/i, '')
-        .replace(/-/g, ' ')
-        .replace(/_/g, ' ')
-        .trim();
-
+        .replace(/\.pdf$/i, '').replace(/\.webp$/i, '')
+        .replace(/-/g, ' ').replace(/_/g, ' ').trim();
     if (translateCache.size > 20000) translateCache.clear();
     translateCache.set(filename, arabic);
     return arabic;
@@ -94,9 +78,6 @@ export function escapeHTML(value) {
     }[ch]));
 }
 
-// ------------------------------
-// 3. Debounce
-// ------------------------------
 export function debounce(func, delay) {
     let timeoutId;
     return function (...args) {
@@ -105,9 +86,6 @@ export function debounce(func, delay) {
     };
 }
 
-// ------------------------------
-// 4. التعامل مع SVG
-// ------------------------------
 export function getCumulativeTranslate(element) {
     let x = 0, y = 0, current = element;
     while (current && current.tagName !== 'svg') {
@@ -143,9 +121,6 @@ export function getGroupImage(element) {
     return null;
 }
 
-// ------------------------------
-// 5. أسماء المستخدمين والأجهزة
-// ------------------------------
 export function getDisplayName() {
     const realName = localStorage.getItem('user_real_name');
     if (realName && realName.trim()) return realName.trim();
@@ -168,9 +143,7 @@ export function getDeviceId() {
     return getStaticHexId();
 }
 
-// ------------------------------
-// 6. لف النص — canvas measureText (بدل getComputedTextLength/getBBox)
-// ------------------------------
+// wrapText — canvas measureText
 let _measureCtx = null;
 const _measureCache = new Map();
 
@@ -234,9 +207,7 @@ export function wrapText(el, maxW) {
     return { lines, height: lines * lh };
 }
 
-// ------------------------------
-// 7. زوم الخريطة + Pan + Pinch
-// ------------------------------
+// Zoom + Pan + Pinch
 let currentSvgZoom = 1;
 const MIN_SVG_ZOOM = 1;
 const MAX_SVG_ZOOM = 4;
@@ -275,9 +246,14 @@ export function setupMouseWheelZoom() {
         container.style.overflowY = zoomed ? 'auto' : 'hidden';
         if (!zoomed) container.scrollTop = 0;
         updateTouchAction();
+
+        // 🆕 dispatch svgzoom event
+        try {
+            window.dispatchEvent(new CustomEvent('svgzoom', { detail: { zoom: currentSvgZoom } }));
+        } catch (e) {}
     };
 
-    // ✅ rAF coalescing للزوم
+    // rAF coalescing
     let _pendingZoom = null;
     let _zoomRaf = null;
 
@@ -313,7 +289,7 @@ export function setupMouseWheelZoom() {
         if (!_zoomRaf) _zoomRaf = requestAnimationFrame(applyPendingZoom);
     };
 
-    // ==================== عجلة الماوس / التاتش باد ====================
+    // wheel
     container.addEventListener('wheel', (e) => {
         let dy = e.deltaY, dx = e.deltaX;
         if (e.deltaMode === 1) { dy *= 16; dx *= 16; }
@@ -339,9 +315,8 @@ export function setupMouseWheelZoom() {
         }
     }, { passive: false });
 
-    // ==================== اللمس: Pinch بإصبعين فقط — السكرول native ====================
+    // touch pinch
     let pinch = null;
-
     const getTouchDist = (touches) => {
         const dx = touches[0].clientX - touches[1].clientX;
         const dy = touches[0].clientY - touches[1].clientY;
@@ -381,7 +356,7 @@ export function setupMouseWheelZoom() {
     container.addEventListener('touchend', onTouchEnd, { passive: true });
     container.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
-    // ============ DRAG-TO-PAN (ماوس) + EDGE AUTO-SCROLL ============
+    // drag-to-pan (mouse)
     const INTERACTIVE_SEL = '.m, .list-item, .wood-folder-group, .wood-file-group, ' +
         '#fixed-controls-layer, #js-toggle-container, .scroll-handle, ' +
         '.drag-overlay, .api-error-group, .no-results-group, #wood-html-layer .wood-card';
@@ -477,11 +452,13 @@ export function resetSvgZoom() {
         container.style.scrollBehavior = 'auto';
         container.style.touchAction = 'pan-x';
     }
+
+    try {
+        window.dispatchEvent(new CustomEvent('svgzoom', { detail: { zoom: 1 } }));
+    } catch (e) {}
 }
 
-// ------------------------------
-// 8. قفل زوم المتصفح
-// ------------------------------
+// قفل زوم المتصفح
 const VIEWPORT_LOCKED = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no';
 const viewportMeta = () => document.querySelector('meta[name=viewport]');
 
@@ -517,11 +494,9 @@ if (typeof document !== 'undefined') {
     document.addEventListener('gesturestart', preventGesture, { passive: false });
     document.addEventListener('gesturechange', preventGesture, { passive: false });
     document.addEventListener('gestureend', preventGesture, { passive: false });
-
     document.addEventListener('wheel', (e) => {
         if (e.ctrlKey) e.preventDefault();
     }, { passive: false });
-
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState !== 'hidden') lockBrowserViewport();
     });
@@ -529,18 +504,12 @@ if (typeof document !== 'undefined') {
     window.addEventListener('pageshow', (e) => { if (e.persisted) lockBrowserViewport(); });
 }
 
-// ------------------------------
-// 9. isShown
-// ------------------------------
 export function isShown(el) {
     if (!el) return false;
     const cs = getComputedStyle(el);
     return cs.display !== 'none' && cs.visibility !== 'hidden';
 }
 
-// ------------------------------
-// 10. صور مصغّرة (thumbnails)
-// ------------------------------
 export function getThumbUrl(path) {
     if (!path) return null;
     const clean = String(path).replace(/^\.?\//, '');
@@ -553,7 +522,6 @@ export function getThumbUrl(path) {
 export function rawFileUrl(path) {
     const clean = String(path || '').trim();
     if (/^https?:\/\//i.test(clean)) return clean;
-
     const lookup = clean.replace(/^(\.?\/)+/, '');
     const url = RAW_CONTENT_BASE + lookup.split('/').map(encodeURIComponent).join('/');
     const entry = globalFileTree.find(e => e.type === 'blob' && e.path === lookup);
@@ -561,15 +529,12 @@ export function rawFileUrl(path) {
     return sha ? `${url}?v=${sha.slice(0, 8)}` : url;
 }
 
-// ------------------------------
-// 11. مسح الكاش
-// ------------------------------
 async function hardClearCaches() {
     try {
         if (!('caches' in window)) return;
         const keys = await caches.keys();
         await Promise.all(keys.map(k => caches.delete(k).catch(() => {})));
-    } catch (e) { /* قفل */ }
+    } catch (e) {}
 }
 
 export async function clearAppCaches(timeoutMs = 4000) {
@@ -577,18 +542,13 @@ export async function clearAppCaches(timeoutMs = 4000) {
         await hardClearCaches();
         return true;
     }
-
     const registration = await navigator.serviceWorker.getRegistration();
     const worker = registration && (registration.active || registration.waiting || registration.installing);
-
     if (!worker) {
         await hardClearCaches();
-        if (registration) {
-            try { await registration.unregister(); } catch (e) {}
-        }
+        if (registration) { try { await registration.unregister(); } catch (e) {} }
         return true;
     }
-
     const swOk = await new Promise(resolve => {
         const finish = ok => {
             clearTimeout(timer);
@@ -600,19 +560,12 @@ export async function clearAppCaches(timeoutMs = 4000) {
         };
         const timer = setTimeout(() => finish(false), timeoutMs);
         navigator.serviceWorker.addEventListener('message', onMessage);
-        try {
-            worker.postMessage({ action: 'clearCache' });
-        } catch (e) {
-            finish(false);
-        }
+        try { worker.postMessage({ action: 'clearCache' }); } catch (e) { finish(false); }
     });
-
     if (!swOk) {
         console.warn('⚠️ SW لم يستجب — مسح مباشر + unregister');
         await hardClearCaches();
-        if (registration) {
-            try { await registration.unregister(); } catch (e) {}
-        }
+        if (registration) { try { await registration.unregister(); } catch (e) {} }
     }
     return swOk;
 }
@@ -621,21 +574,17 @@ export async function hardResetApp() {
     const savedHex = (() => {
         try { return localStorage.getItem('static_hex_id'); } catch (e) { return null; }
     })();
-
     try {
         if ('serviceWorker' in navigator) {
             const regs = await navigator.serviceWorker.getRegistrations();
             await Promise.all(regs.map(r => r.unregister().catch(() => {})));
         }
     } catch (e) {}
-
     await hardClearCaches();
-
     try {
         localStorage.clear();
         sessionStorage.clear();
         if (savedHex) localStorage.setItem('static_hex_id', savedHex);
     } catch (e) {}
-
     location.href = location.origin + location.pathname + '?hr=' + Date.now();
 }

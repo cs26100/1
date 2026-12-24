@@ -1,5 +1,5 @@
 // =====================================
-// update-checker.js - زرّين التحديث أعلى صفحة الخشب
+// update-checker.js - زرّين التحديث + كشف النظام
 // =====================================
 import { RELEASES_API_URL, RELEASES_PAGE_URL, apkDownloadUrl, GITHUB_USER, REPO_NAME } from './config.js';
 import { clearAppCaches } from './utils.js';
@@ -14,6 +14,26 @@ const CACHE_NAME_RE = /^semester-1-cache-v(\d+)$/;
 const lsGet = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
 const lsSet = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
 const lsRemove = (key) => { try { localStorage.removeItem(key); } catch (e) {} };
+
+// 🆕 كشف النظام
+function detectPlatform() {
+    if (isNativeApp()) return 'native';
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    if (/Win/i.test(ua)) return 'windows';
+    if (/Mac/i.test(ua)) return 'mac';
+    if (/Linux/i.test(ua)) return 'linux';
+    return 'other';
+}
+
+function isAndroidLike(platform) {
+    return platform === 'android' || platform === 'native';
+}
+
+function isDesktop(platform) {
+    return platform === 'windows' || platform === 'mac' || platform === 'linux';
+}
 
 function fitText(el, maxWidth) {
     el.style.fontSize = '';
@@ -58,10 +78,7 @@ async function githubJson(url) {
         }
     } catch (e) { controller = null; }
     try {
-        const opts = {
-            cache: 'no-store',
-            headers: { Accept: 'application/vnd.github.v3+json' }
-        };
+        const opts = { cache: 'no-store', headers: { Accept: 'application/vnd.github.v3+json' } };
         if (controller) opts.signal = controller.signal;
         const res = await fetch(url, opts);
         if (res.status === 404) return null;
@@ -85,15 +102,12 @@ async function getCurrentCacheVersion() {
                     setTimeout(() => finish(null), 1000);
                     try {
                         reg.active.postMessage({ action: 'getVersion' }, [ch.port2]);
-                    } catch (e) {
-                        finish(null);
-                    }
+                    } catch (e) { finish(null); }
                 });
                 if (v !== null && v !== undefined) return v;
             }
         }
     } catch (e) {}
-
     try {
         if (!('caches' in window)) return null;
         const keys = await caches.keys();
@@ -106,9 +120,7 @@ async function getCurrentCacheVersion() {
             }
         }
         return max > 0 ? max : null;
-    } catch (e) {
-        return null;
-    }
+    } catch (e) { return null; }
 }
 
 function siteBaseText(version) {
@@ -148,9 +160,7 @@ async function checkWebUpdate() {
         lsSet('last_commit_sha', latest);
         return false;
     }
-    if (last === latest) {
-        return false;
-    }
+    if (last === latest) return false;
 
     siteLabel.set('🆕 جاري التحديث...');
     await clearAppCaches();
@@ -164,13 +174,10 @@ async function checkWebUpdate() {
 export async function checkForUpdates() {
     if (siteBusy) return;
     siteBusy = true;
-
     await refreshSiteButton();
-
     siteLabel.set('⏳ جاري التحقق...');
     try {
         if (await checkWebUpdate()) return;
-
         const version = await getCurrentCacheVersion();
         siteLabel.set(version ? `✅ محدّث (v${version})` : '✅ الموقع محدّث', 6000);
     } catch (err) {
@@ -181,16 +188,14 @@ export async function checkForUpdates() {
     }
 }
 
-const appState = { native: false, release: null, installed: null };
+const appState = { native: false, platform: 'other', release: null, installed: null };
 let appBusy = false;
 
 function readReleaseCache() {
     try {
         const cached = JSON.parse(lsGet(RELEASE_CACHE_KEY));
         return cached && cached.tag && cached.url ? cached : null;
-    } catch (e) {
-        return null;
-    }
+    } catch (e) { return null; }
 }
 
 async function fetchLatestRelease() {
@@ -225,26 +230,38 @@ async function getInstalledVersion() {
     try {
         const info = await App.getInfo();
         return (info && info.version) || null;
-    } catch (e) {
-        return null;
-    }
+    } catch (e) { return null; }
 }
 
 function renderAppButton() {
+    const platform = appState.platform;
     const { native, release, installed } = appState;
     let text = '📱 تحميل التطبيق';
     let hasUpdate = false;
 
-    if (release) {
-        if (native && installed) {
-            hasUpdate = isNewerVersion(release.tag, installed);
-            text = hasUpdate ? `⬆️ تحديث التطبيق ${tagLabel(release.tag)}` : `✅ آخر إصدار ${tagLabel(installed)}`;
-        } else {
-            text = `📱 تحميل التطبيق ${tagLabel(release.tag)}`;
+    if (platform === 'ios') {
+        text = '📱 تثبيت على iPhone';
+    } else if (isDesktop(platform)) {
+        text = '💻 متصفح فقط';
+    } else if (platform === 'other') {
+        text = '📱 تحميل التطبيق';
+    } else {
+        // android or native
+        if (release) {
+            if (native && installed) {
+                hasUpdate = isNewerVersion(release.tag, installed);
+                text = hasUpdate ? `⬆️ تحديث التطبيق ${tagLabel(release.tag)}` : `✅ آخر إصدار ${tagLabel(installed)}`;
+            } else {
+                text = `📱 تحميل التطبيق ${tagLabel(release.tag)}`;
+            }
         }
     }
+
     var _appBtnEl = document.getElementById('app-btn');
-    if (_appBtnEl) _appBtnEl.classList.toggle('has-update', hasUpdate);
+    if (_appBtnEl) {
+        _appBtnEl.classList.toggle('has-update', hasUpdate);
+        _appBtnEl.setAttribute('data-platform', platform);
+    }
     appLabel.setBase(text);
     return hasUpdate;
 }
@@ -257,25 +274,29 @@ async function openDownload(url) {
         }
     }
     const a = document.createElement('a');
-    a.href = url;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    document.body.appendChild(a); a.click(); a.remove();
 }
 
 export async function initUpdateButtons() {
     appState.native = isNativeApp();
+    appState.platform = detectPlatform();
     appState.release = readReleaseCache();
     renderAppButton();
 
     refreshSiteButton().catch(() => {});
 
-    const [installed, release] = await Promise.all([
-        appState.native ? getInstalledVersion() : null,
-        getLatestRelease(false)
-    ]);
+    // Only fetch release if Android/native (others don't need it)
+    let installed = null;
+    let release = appState.release;
+    if (isAndroidLike(appState.platform)) {
+        const results = await Promise.all([
+            appState.native ? getInstalledVersion() : null,
+            getLatestRelease(false)
+        ]);
+        installed = results[0];
+        release = results[1];
+    }
     appState.installed = installed;
     appState.release = release;
     renderAppButton();
@@ -283,6 +304,19 @@ export async function initUpdateButtons() {
 
 export async function onAppButtonClick() {
     if (appBusy) return;
+    const platform = appState.platform;
+
+    if (platform === 'ios') {
+        appLabel.set('📱 شارك ⬆️ ثم Add to Home', 8000);
+        return;
+    }
+
+    if (isDesktop(platform)) {
+        appLabel.set('💻 يعمل على المتصفح', 4000);
+        return;
+    }
+
+    // Android / native path
     appBusy = true;
     try {
         if (!appState.native) {

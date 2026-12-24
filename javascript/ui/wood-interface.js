@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات (HTML cards)
 // =====================================
-console.log('%c[wood-interface] v22 — HTML cards + lazy + touch hover', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v23 — HTML cards + uniform spacing + zoom sync', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl, escapeHTML, debounce } from '../core/utils.js';
@@ -56,6 +56,12 @@ let _browserCachedFiles = null;
 let _browserCachedAt = 0;
 let _networkListenerSetup = false;
 let _resizeTimer = null;
+
+// 🆕 zoom sync
+let _cardRefs = [];   // [{el, p}]
+let _minX = 0;
+let _baseScale = 1;
+let _zoomRaf = null;
 
 let lastTouchAt = 0;
 if (typeof document !== 'undefined') {
@@ -149,7 +155,7 @@ function _applyCardGeom(el, p, scale, minX) {
     el.style.top    = (p.y * scale) + 'px';
     el.style.width  = (p.w * scale) + 'px';
     el.style.height = (p.h * scale) + 'px';
-    el.style.fontSize = (p.h * scale * 0.7) + 'px';
+    el.style.fontSize = (p.h * scale) + 'px';
 }
 
 function _buildFolderCard(p, scale, minX) {
@@ -181,7 +187,7 @@ function _buildFolderCard(p, scale, minX) {
         updateWoodInterface();
     });
 
-    // Long-press → hover (mobile)
+    // long-press → hover (mobile)
     let thTimer = null;
     let touchMoved = false, touchStartX = 0, touchStartY = 0;
 
@@ -192,9 +198,7 @@ function _buildFolderCard(p, scale, minX) {
         touchStartX = t ? t.clientX : 0;
         touchStartY = t ? t.clientY : 0;
         clearTimeout(thTimer);
-        thTimer = setTimeout(() => {
-            if (!touchMoved) el.classList.add('touch-hover');
-        }, 300);
+        thTimer = setTimeout(() => { if (!touchMoved) el.classList.add('touch-hover'); }, 300);
     }, { passive: true });
 
     el.addEventListener('touchmove', (e) => {
@@ -202,36 +206,28 @@ function _buildFolderCard(p, scale, minX) {
         const t = e.touches[0];
         if (!t) return;
         if (Math.abs(t.clientX - touchStartX) > 10 || Math.abs(t.clientY - touchStartY) > 10) {
-            touchMoved = true;
-            clearTimeout(thTimer);
+            touchMoved = true; clearTimeout(thTimer);
         }
     }, { passive: true });
 
-    el.addEventListener('touchend', () => {
-        clearTimeout(thTimer);
-        el.classList.remove('touch-hover');
-    }, { passive: true });
-
-    el.addEventListener('touchcancel', () => {
-        clearTimeout(thTimer);
-        el.classList.remove('touch-hover');
-    }, { passive: true });
+    el.addEventListener('touchend', () => { clearTimeout(thTimer); el.classList.remove('touch-hover'); }, { passive: true });
+    el.addEventListener('touchcancel', () => { clearTimeout(thTimer); el.classList.remove('touch-hover'); }, { passive: true });
 
     return el;
 }
 
 function _buildFileCard(p, scale, minX, ctx) {
     const { isFileDownloaded, isOnline } = ctx;
+    const emoji = getFileEmoji(p.item.path);
     const el = document.createElement('div');
     el.className = 'wood-card';
     el.dataset.path = p.item.path;
-    el.dataset.fulltext = `📁 (${p.filteredCount}) ${p.cleanName}`;
+    el.dataset.fulltext = `${emoji} ${p.cleanName}`;
     _applyCardGeom(el, p, scale, minX);
 
     const thumbUrl = getThumbUrl(p.item.path);
     const isImage = isImageFile(p.item.path);
     const isHeic = p.item.path.toLowerCase().slice(-5) === '.heic';
-    const emoji = getFileEmoji(p.item.path);
     let fallbackImageUrl = null;
     if (isImage && !isHeic) {
         const encodedPath = p.item.path.split('/').map(encodeURIComponent).join('/');
@@ -297,31 +293,21 @@ function _buildFileCard(p, scale, minX, ctx) {
         smartOpen(p.item);
     });
 
-    // Long-press 300ms → hover؛ 500ms → preview
+    // long-press 300ms → hover، 500ms → preview
     let thTimer = null, lpTimer = null;
     let touchMoved = false, touchStartX = 0, touchStartY = 0;
     let hoverActive = false, lpTriggered = false;
 
     el.addEventListener('touchstart', (e) => {
-        if (e.touches.length > 1) {
-            touchMoved = true;
-            clearTimeout(thTimer);
-            clearTimeout(lpTimer);
-            return;
-        }
+        if (e.touches.length > 1) { touchMoved = true; clearTimeout(thTimer); clearTimeout(lpTimer); return; }
         const t = e.touches[0];
-        touchMoved = false;
-        hoverActive = false;
-        lpTriggered = false;
+        touchMoved = false; hoverActive = false; lpTriggered = false;
         touchStartX = t ? t.clientX : 0;
         touchStartY = t ? t.clientY : 0;
 
         clearTimeout(thTimer);
         thTimer = setTimeout(() => {
-            if (!touchMoved) {
-                el.classList.add('touch-hover');
-                hoverActive = true;
-            }
+            if (!touchMoved) { el.classList.add('touch-hover'); hoverActive = true; }
         }, 300);
 
         clearTimeout(lpTimer);
@@ -335,18 +321,11 @@ function _buildFileCard(p, scale, minX, ctx) {
     }, { passive: true });
 
     el.addEventListener('touchmove', (e) => {
-        if (e.touches.length > 1) {
-            touchMoved = true;
-            clearTimeout(thTimer);
-            clearTimeout(lpTimer);
-            return;
-        }
+        if (e.touches.length > 1) { touchMoved = true; clearTimeout(thTimer); clearTimeout(lpTimer); return; }
         const t = e.touches[0];
         if (!t) return;
         if (Math.abs(t.clientX - touchStartX) > 10 || Math.abs(t.clientY - touchStartY) > 10) {
-            touchMoved = true;
-            clearTimeout(thTimer);
-            clearTimeout(lpTimer);
+            touchMoved = true; clearTimeout(thTimer); clearTimeout(lpTimer);
         }
     }, { passive: true });
 
@@ -355,23 +334,15 @@ function _buildFileCard(p, scale, minX, ctx) {
         clearTimeout(lpTimer);
         const wasHovered = hoverActive;
         const wasLp = lpTriggered;
-        if (hoverActive) {
-            el.classList.remove('touch-hover');
-            hoverActive = false;
-        }
-        if (wasHovered || wasLp) {
-            e.preventDefault();
-        }
+        if (hoverActive) { el.classList.remove('touch-hover'); hoverActive = false; }
+        if (wasHovered || wasLp) e.preventDefault();
         lpTriggered = false;
     }, { passive: false });
 
     el.addEventListener('touchcancel', () => {
         clearTimeout(thTimer);
         clearTimeout(lpTimer);
-        if (hoverActive) {
-            el.classList.remove('touch-hover');
-            hoverActive = false;
-        }
+        if (hoverActive) { el.classList.remove('touch-hover'); hoverActive = false; }
         lpTriggered = false;
     }, { passive: true });
 
@@ -409,6 +380,32 @@ function _renderApiError(woodLayer) {
 }
 
 // ════════════════════════════════════════════════════
+// 🆕 Zoom sync — reposition cards on SVG zoom
+// ════════════════════════════════════════════════════
+function _repositionAllCards(zoom) {
+    const scale = _baseScale * zoom;
+    for (let i = 0; i < _cardRefs.length; i++) {
+        const r = _cardRefs[i];
+        const el = r.el;
+        const p = r.p;
+        el.style.left   = ((p.x - _minX) * scale) + 'px';
+        el.style.top    = (p.y * scale) + 'px';
+        el.style.width  = (p.w * scale) + 'px';
+        el.style.height = (p.h * scale) + 'px';
+        el.style.fontSize = (p.h * scale) + 'px';
+    }
+}
+
+window.addEventListener('svgzoom', (e) => {
+    const zoom = (e && e.detail && e.detail.zoom) || 1;
+    if (_zoomRaf) return;
+    _zoomRaf = requestAnimationFrame(() => {
+        _zoomRaf = null;
+        _repositionAllCards(zoom);
+    });
+});
+
+// ════════════════════════════════════════════════════
 // 🌳 الدالة الرئيسية
 // ════════════════════════════════════════════════════
 export async function updateWoodInterface() {
@@ -426,6 +423,7 @@ export async function updateWoodInterface() {
 
     dynamicGroup.querySelectorAll('image').forEach(el => el.remove());
     woodLayer.innerHTML = '';
+    _cardRefs = [];
 
     const prevScrollBehavior = scrollContainer ? scrollContainer.style.scrollBehavior : '';
     if (scrollContainer) scrollContainer.style.scrollBehavior = 'auto';
@@ -544,19 +542,17 @@ export async function updateWoodInterface() {
         itemsBySubject[subjectKey].push(item);
     });
 
+    // ── Layout constants (uniform) ─────────────────────
     const PAGE_WIDTH = 1024;
     const CARD_X = 120, CARD_W = 780, CARD_H = 200;
+    const CARD_GAP = 20;         // 🆕 موحد لكل الكروت
     const MAX_Y = 2454;
-    const TOP_START = 250;
-    const PAGE_BREAK_Y = 2200;
+    const TOP_START = 250;       // 🆕 موحد لكل الصفحات
 
     const planned = [];
     let pageIndex = 0;
     let yPosition = TOP_START;
-    let itemsOnPage = 0;
-    let maxItemsForPage = 9;
     let itemsAdded = 0;
-    let subjectIndex = 0;
     const subjectKeys = Object.keys(itemsBySubject);
 
     const addPageBg = (idx) => {
@@ -575,15 +571,6 @@ export async function updateWoodInterface() {
     for (const subjectKey of subjectKeys) {
         const subjectItems = itemsBySubject[subjectKey];
         const isSubjectSection = subjectKey !== 'other';
-
-        if (subjectIndex > 0 && itemsAdded > 0) {
-            if (itemsOnPage >= maxItemsForPage || yPosition > PAGE_BREAK_Y) {
-                pageIndex++; yPosition = 150;
-                itemsOnPage = 0; maxItemsForPage = 11;
-                addPageBg(pageIndex);
-            }
-            yPosition += 40;
-        }
 
         for (const item of subjectItems) {
             const isDir = item.type === 'dir';
@@ -607,9 +594,10 @@ export async function updateWoodInterface() {
             }
             if (!shouldDisplay) continue;
 
-            if (itemsOnPage >= maxItemsForPage || (yPosition + CARD_H > MAX_Y)) {
-                pageIndex++; yPosition = 150;
-                itemsOnPage = 0; maxItemsForPage = 11;
+            // 🆕 page break uniform (MAX_Y only)
+            if (yPosition + CARD_H > MAX_Y) {
+                pageIndex++;
+                yPosition = TOP_START;
                 addPageBg(pageIndex);
             }
 
@@ -623,10 +611,9 @@ export async function updateWoodInterface() {
                 isSubjectSection: isSubjectSection
             });
 
-            itemsAdded++; itemsOnPage++;
-            yPosition += CARD_H + (pageIndex === 0 ? 20 : 10);
+            itemsAdded++;
+            yPosition += CARD_H + CARD_GAP;
         }
-        subjectIndex++;
     }
 
     if (itemsAdded === 0 && query !== '') {
@@ -643,11 +630,15 @@ export async function updateWoodInterface() {
     const minX = viewBox.x || 0;
     const scale = (scrollContainer ? scrollContainer.clientHeight : 800) / (viewBox.height || MAX_Y);
 
+    _minX = minX;
+    _baseScale = scale;
+
     for (const p of planned) {
         const el = p.kind === 'folder'
             ? _buildFolderCard(p, scale, minX)
             : _buildFileCard(p, scale, minX, { isFileDownloaded, isOnline });
         woodLayer.appendChild(el);
+        _cardRefs.push({ el, p });
     }
 
     mainSvg.dataset.woodCenterOffset = (pageIndex * PAGE_WIDTH).toString();
