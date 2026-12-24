@@ -1758,7 +1758,7 @@ body:not(.search-is-open) #js-toggle-container {
   font-weight: bold;
   font-family: 'Segoe UI', Arial, sans-serif;
   background: #8d6e63;
-  box-shadow: inset 0 0 0 3px #D6A785;
+  box-shadow: inset 0 0 0 3px #ffcc00;
   padding: 0;
   text-align: center;
 }
@@ -1796,53 +1796,112 @@ body:not(.search-is-open) #js-toggle-container {
   font-family: 'Segoe UI', Arial, sans-serif;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (any-hover: hover) and (any-pointer: fine) {
+  .wood-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
   .wood-card:hover {
-    transform: scale(1.04);
-    box-shadow: inset 0 0 0 3px #ffca28, 0 0 20px rgba(255, 202, 40, 0.55);
+    transform: scale(1.06);
+    box-shadow:
+      inset 0 0 0 3px #ffca28,
+      0 0 30px rgba(255, 202, 40, 0.8),
+      0 8px 20px rgba(0, 0, 0, 0.6);
     z-index: 10;
   }
+
   .wood-card.is-not-downloaded:hover {
-    box-shadow: inset 0 0 0 10px #ff5555, 0 0 24px rgba(255, 85, 85, 0.6);
+    box-shadow:
+      inset 0 0 0 10px #ff5555,
+      0 0 30px rgba(255, 85, 85, 0.85),
+      0 8px 20px rgba(0, 0, 0, 0.6);
   }
+
   .wood-card-folder:hover {
-    box-shadow: inset 0 0 0 3px #ffcc00, 0 0 24px rgba(255, 204, 0, 0.6);
+    box-shadow:
+      inset 0 0 0 3px #ffcc00,
+      0 0 30px rgba(255, 204, 0, 0.85),
+      0 8px 20px rgba(0, 0, 0, 0.6);
   }
-}
 
-.wood-msg-layer {
-  position: absolute;
-  top: 30%;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 80%;
-  max-width: 480px;
-  text-align: center;
-  font-family: Arial, sans-serif;
-  direction: rtl;
-  color: #ffca28;
-  pointer-events: auto;
-  z-index: 5;
-}
-.wood-msg-layer .msg-icon { font-size: 60px; display: block; margin-bottom: 12px; }
-.wood-msg-layer .msg-title { font-size: 22px; font-weight: bold; margin-bottom: 6px; }
-.wood-msg-layer .msg-sub   { font-size: 14px; color: #888; }
-
-.wood-msg-layer .msg-action {
-  margin-top: 20px;
-  display: inline-block;
-  padding: 12px 24px;
-  background: #ffca28;
-  color: #000;
-  border-radius: 12px;
-  font-weight: bold;
-  font-size: 16px;
-  cursor: pointer;
-  border: 2px solid #fff;
+  .wood-card:hover::after {
+    content: attr(data-fulltext);
+    position: absolute;
+    top: 0; right: 0; bottom: 0; left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.88);
+    color: #fff;
+    font-size: 0.30em;
+    font-weight: bold;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    text-align: center;
+    padding: 0.4em 0.5em;
+    border-radius: 12px;
+    direction: rtl;
+    overflow: hidden;
+    line-height: 1.25;
+    z-index: 20;
+    pointer-events: none;
+    word-break: break-word;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
 }
 
 /* ============================================
-   🚫 إيقاف تأثيرات الهوفر على أجهزة اللمس
+   📱 Touch hover — long-press على الموبايل
+   ============================================ */
+
+.wood-card.touch-hover {
+  transform: scale(1.06);
+  box-shadow:
+    inset 0 0 0 3px #ffca28,
+    0 0 30px rgba(255, 202, 40, 0.8),
+    0 8px 20px rgba(0, 0, 0, 0.6);
+  z-index: 10;
+}
+
+.wood-card.is-not-downloaded.touch-hover {
+  box-shadow:
+    inset 0 0 0 10px #ff5555,
+    0 0 30px rgba(255, 85, 85, 0.85),
+    0 8px 20px rgba(0, 0, 0, 0.6);
+}
+
+.wood-card-folder.touch-hover {
+  box-shadow:
+    inset 0 0 0 3px #ffcc00,
+    0 0 30px rgba(255, 204, 0, 0.85),
+    0 8px 20px rgba(0, 0, 0, 0.6);
+}
+
+.wood-card.touch-hover::after {
+  content: attr(data-fulltext);
+  position: absolute;
+  top: 0; right: 0; bottom: 0; left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.88);
+  color: #fff;
+  font-size: 0.30em;
+  font-weight: bold;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  text-align: center;
+  padding: 0.4em 0.5em;
+  border-radius: 12px;
+  direction: rtl;
+  overflow: hidden;
+  line-height: 1.25;
+  z-index: 20;
+  pointer-events: none;
+  word-break: break-word;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+/* ============================================
+   🚫 إيقاف تأثيرات الهوفر على أجهزة اللمس (SVG + group-btn)
    ============================================ */
 @media (hover: none) {
   .m:hover {

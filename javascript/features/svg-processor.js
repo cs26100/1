@@ -43,7 +43,6 @@ export function cleanupHover() {
 export function startHover() {
     if (this.classList.contains('list-item')) return;
     if (document.body.classList.contains('disable-hover')) return;
-    if (window.matchMedia && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
     const mainSvg = document.getElementById('main-svg');
     const clipDefs = mainSvg ? mainSvg.querySelector('defs') : null;
@@ -245,11 +244,13 @@ export function processRect(r) {
     if (scrollContainer) {
         let rectTouchStartX = 0, rectTouchStartY = 0, rectTouchMoved = false;
         let rectTouchStartTime = 0, rectInitialScrollLeft = 0;
+        let holdTimer = null;
 
         r.addEventListener('touchstart', function (e) {
             if (e.touches.length > 1) {
                 rectTouchMoved = true;
                 rectTouchStartTime = 0;
+                clearTimeout(holdTimer);
                 return;
             }
             const t = e.touches[0];
@@ -258,29 +259,41 @@ export function processRect(r) {
             rectTouchStartX = t ? t.clientX : 0;
             rectTouchStartY = t ? t.clientY : 0;
             rectTouchMoved = false;
+
+            clearTimeout(holdTimer);
+            holdTimer = setTimeout(() => {
+                if (!rectTouchMoved && !document.body.classList.contains('disable-hover')) {
+                    startHover.call(r);
+                }
+            }, 300);
         }, { passive: true });
 
         r.addEventListener('touchmove', function (e) {
-            if (e.touches.length > 1) { rectTouchMoved = true; return; }
+            if (e.touches.length > 1) { rectTouchMoved = true; clearTimeout(holdTimer); return; }
             const t = e.touches[0];
             if (!t) return;
             if (Math.abs(t.clientX - rectTouchStartX) > 8 || Math.abs(t.clientY - rectTouchStartY) > 8) {
                 rectTouchMoved = true;
+                clearTimeout(holdTimer);
             }
         }, { passive: true });
 
         r.addEventListener('touchend', function (e) {
             if (e.touches.length > 0) return;
+            clearTimeout(holdTimer);
             if (!rectTouchMoved &&
                 Math.abs(scrollContainer.scrollLeft - rectInitialScrollLeft) < 10 &&
                 rectTouchStartTime && (Date.now() - rectTouchStartTime) < TAP_THRESHOLD_MS) {
                 openFile();
             }
+            cleanupHover();
             rectTouchStartTime = 0;
         }, { passive: true });
 
         r.addEventListener('touchcancel', function () {
+            clearTimeout(holdTimer);
             rectTouchMoved = true;
+            cleanupHover();
             rectTouchStartTime = 0;
         }, { passive: true });
     }

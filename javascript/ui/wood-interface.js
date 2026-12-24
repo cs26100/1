@@ -1,7 +1,7 @@
 // =====================================
 // wood-interface.js - واجهة عرض الملفات والمجلدات (HTML cards)
 // =====================================
-console.log('%c[wood-interface] v21 — HTML cards + lazy loading', 'color:#0f0;font-weight:bold');
+console.log('%c[wood-interface] v22 — HTML cards + lazy + touch hover', 'color:#0f0;font-weight:bold');
 
 import { RAW_CONTENT_BASE, NAV_STATE, SUBJECT_FOLDERS, REPO_NAME, HIDDEN_FOLDERS } from '../core/config.js';
 import { normalizeArabic, autoTranslate, getDisplayName, resetBrowserZoom, getThumbUrl, escapeHTML, debounce } from '../core/utils.js';
@@ -115,7 +115,6 @@ async function cleanStaleSWCache() {
         const cache = await caches.open(contentCacheName);
         const requests = await cache.keys();
 
-        // ✅ Map بدل find (O(1) per lookup)
         const treeShaMap = new Map();
         globalFileTree.forEach(e => { if (e.type === 'blob') treeShaMap.set(e.path, e.sha); });
 
@@ -157,6 +156,7 @@ function _buildFolderCard(p, scale, minX) {
     const el = document.createElement('div');
     el.className = 'wood-card wood-card-folder';
     el.dataset.path = p.item.path;
+    el.dataset.fulltext = p.cleanName;
     _applyCardGeom(el, p, scale, minX);
 
     const row = document.createElement('div');
@@ -181,6 +181,42 @@ function _buildFolderCard(p, scale, minX) {
         updateWoodInterface();
     });
 
+    // Long-press → hover (mobile)
+    let thTimer = null;
+    let touchMoved = false, touchStartX = 0, touchStartY = 0;
+
+    el.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 1) { touchMoved = true; clearTimeout(thTimer); return; }
+        const t = e.touches[0];
+        touchMoved = false;
+        touchStartX = t ? t.clientX : 0;
+        touchStartY = t ? t.clientY : 0;
+        clearTimeout(thTimer);
+        thTimer = setTimeout(() => {
+            if (!touchMoved) el.classList.add('touch-hover');
+        }, 300);
+    }, { passive: true });
+
+    el.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 1) { touchMoved = true; clearTimeout(thTimer); return; }
+        const t = e.touches[0];
+        if (!t) return;
+        if (Math.abs(t.clientX - touchStartX) > 10 || Math.abs(t.clientY - touchStartY) > 10) {
+            touchMoved = true;
+            clearTimeout(thTimer);
+        }
+    }, { passive: true });
+
+    el.addEventListener('touchend', () => {
+        clearTimeout(thTimer);
+        el.classList.remove('touch-hover');
+    }, { passive: true });
+
+    el.addEventListener('touchcancel', () => {
+        clearTimeout(thTimer);
+        el.classList.remove('touch-hover');
+    }, { passive: true });
+
     return el;
 }
 
@@ -189,6 +225,7 @@ function _buildFileCard(p, scale, minX, ctx) {
     const el = document.createElement('div');
     el.className = 'wood-card';
     el.dataset.path = p.item.path;
+    el.dataset.fulltext = p.cleanName;
     _applyCardGeom(el, p, scale, minX);
 
     const thumbUrl = getThumbUrl(p.item.path);
@@ -260,46 +297,81 @@ function _buildFileCard(p, scale, minX, ctx) {
         smartOpen(p.item);
     });
 
-    let lpTimer = null, lpTriggered = false, tStart = 0;
-    let touchStartX = 0, touchStartY = 0, touchMoved = false;
+    // Long-press 300ms → hover؛ 500ms → preview
+    let thTimer = null, lpTimer = null;
+    let touchMoved = false, touchStartX = 0, touchStartY = 0;
+    let hoverActive = false, lpTriggered = false;
 
     el.addEventListener('touchstart', (e) => {
-        if (e.touches.length > 1) { touchMoved = true; clearTimeout(lpTimer); return; }
+        if (e.touches.length > 1) {
+            touchMoved = true;
+            clearTimeout(thTimer);
+            clearTimeout(lpTimer);
+            return;
+        }
         const t = e.touches[0];
-        tStart = Date.now();
+        touchMoved = false;
+        hoverActive = false;
+        lpTriggered = false;
         touchStartX = t ? t.clientX : 0;
         touchStartY = t ? t.clientY : 0;
-        touchMoved = false; lpTriggered = false;
+
+        clearTimeout(thTimer);
+        thTimer = setTimeout(() => {
+            if (!touchMoved) {
+                el.classList.add('touch-hover');
+                hoverActive = true;
+            }
+        }, 300);
+
         clearTimeout(lpTimer);
         lpTimer = setTimeout(() => {
-            lpTriggered = true;
-            if (navigator.vibrate) navigator.vibrate(50);
-            import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(p.item)).catch(() => {});
+            if (!touchMoved) {
+                lpTriggered = true;
+                if (navigator.vibrate) navigator.vibrate(50);
+                import('./pdf-viewer.js').then(({ showPDFPreview }) => showPDFPreview(p.item)).catch(() => {});
+            }
         }, 500);
     }, { passive: true });
 
     el.addEventListener('touchmove', (e) => {
-        if (e.touches.length > 1) { touchMoved = true; clearTimeout(lpTimer); return; }
+        if (e.touches.length > 1) {
+            touchMoved = true;
+            clearTimeout(thTimer);
+            clearTimeout(lpTimer);
+            return;
+        }
         const t = e.touches[0];
         if (!t) return;
         if (Math.abs(t.clientX - touchStartX) > 10 || Math.abs(t.clientY - touchStartY) > 10) {
             touchMoved = true;
+            clearTimeout(thTimer);
             clearTimeout(lpTimer);
         }
     }, { passive: true });
 
     el.addEventListener('touchend', (e) => {
-        if (e.touches.length > 0) return;
+        clearTimeout(thTimer);
         clearTimeout(lpTimer);
-        if (lpTriggered) {
-            e.preventDefault();
-            lpTriggered = false;
+        const wasHovered = hoverActive;
+        const wasLp = lpTriggered;
+        if (hoverActive) {
+            el.classList.remove('touch-hover');
+            hoverActive = false;
         }
+        if (wasHovered || wasLp) {
+            e.preventDefault();
+        }
+        lpTriggered = false;
     }, { passive: false });
 
     el.addEventListener('touchcancel', () => {
+        clearTimeout(thTimer);
         clearTimeout(lpTimer);
-        touchMoved = true;
+        if (hoverActive) {
+            el.classList.remove('touch-hover');
+            hoverActive = false;
+        }
         lpTriggered = false;
     }, { passive: true });
 
@@ -363,7 +435,6 @@ export async function updateWoodInterface() {
 
     const query = normalizeArabic(searchInput ? searchInput.value : '');
 
-    // ── حالة فشل API ──
     if (globalFileTree.length === 0 && query === '') {
         _renderApiError(woodLayer);
         _hasRenderedWood = true;
@@ -371,7 +442,6 @@ export async function updateWoodInterface() {
         return;
     }
 
-    // ── عدّاد O(N) لكل مجلد ──
     const countAllByFolder = new Map();
     const countMatchByFolder = new Map();
     globalFileTree.forEach(item => {
@@ -394,7 +464,6 @@ export async function updateWoodInterface() {
         }
     });
 
-    // ── نص زر الرجوع ──
     if (currentFolder === "") {
         backBtnText.textContent = "➡️ إلى الخريطة ➡️";
         if (!getCurrentNavigationState()) pushNavigationState(NAV_STATE.WOOD_VIEW, { folder: "" });
@@ -413,7 +482,6 @@ export async function updateWoodInterface() {
 
     if (groupBtnText && currentGroup) groupBtnText.textContent = `Change Group 🔄 ${currentGroup}`;
 
-    // ── بيانات الملفات ──
     const localIndex = getLocalFilesIndex();
     const native = isNativeApp();
     const browserCached = native ? new Set() : await getBrowserCachedFiles();
@@ -426,7 +494,6 @@ export async function updateWoodInterface() {
         return clean in localIndex || browserCached.has(clean);
     };
 
-    // ── شجرة العناصر ──
     const folderPrefix = currentFolder ? currentFolder + '/' : '';
     const itemsMap = new Map();
 
@@ -477,7 +544,6 @@ export async function updateWoodInterface() {
         itemsBySubject[subjectKey].push(item);
     });
 
-    // ── خطة الكروت (إحداثيات SVG) ──
     const PAGE_WIDTH = 1024;
     const CARD_X = 120, CARD_W = 780, CARD_H = 200;
     const MAX_Y = 2454;
@@ -572,7 +638,6 @@ export async function updateWoodInterface() {
         return;
     }
 
-    // ── حدّث viewBox عشان نعرف minX صح + الـ scale ──
     updateDynamicSizes();
     const viewBox = mainSvg.viewBox.baseVal;
     const minX = viewBox.x || 0;
@@ -614,7 +679,6 @@ if (typeof window !== 'undefined') {
     });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) _browserCachedFiles = null; });
 
-    // ✅ resize handler (scale بيتغيّر مع clientHeight)
     window.addEventListener('resize', () => {
         if (!_hasRenderedWood) return;
         clearTimeout(_resizeTimer);
