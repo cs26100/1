@@ -86,6 +86,135 @@
       font-size: 14px; direction: rtl; box-shadow: 0 -2px 12px rgba(0,0,0,0.5);
       border-top: 1px solid #333; align-items: center; gap: 12px;
     }
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+  <title>CS26 | خريطة الكلية التفاعلية</title>
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://cs26100.github.io/1/">
+  <meta property="og:title" content="CS26 | خريطة الكلية التفاعلية">
+  <meta property="og:description" content="خريطة تفاعلية لعرض محاضرات وسكاشن الفرقة الأولي - الفصل الدراسي الأول">
+  <meta property="og:locale" content="ar_AR">
+
+  <!-- 🆕 PWA Manifest -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="application-name" content="CS26 Map">
+
+  <!-- 🆕 iOS PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="CS26 Map">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+
+  <!-- 🆕 iOS Touch Icons -->
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
+  <link rel="apple-touch-icon" sizes="167x167" href="icons/icon-167.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+
+  <!-- 🆕 iOS Splash screens -->
+  <link rel="apple-touch-startup-image" href="splash/splash-640x1136.png"
+        media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-750x1334.png"
+        media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1242x2208.png"
+        media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1125x2436.png"
+        media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-828x1792.png"
+        media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1242x2688.png"
+        media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1284x2778.png"
+        media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1170x2532.png"
+        media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1179x2556.png"
+        media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1290x2796.png"
+        media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1536x2048.png"
+        media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1620x2160.png"
+        media="(device-width: 810px) and (device-height: 1080px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1640x2360.png"
+        media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-1668x2388.png"
+        media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="splash/splash-2048x2732.png"
+        media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="version" content="2026.11.15">
+
+<script>
+(function () {
+  try {
+    var urlHex = new URLSearchParams(location.search).get('hex');
+    if (urlHex && /^[0-9A-Fa-f]{8}$/.test(urlHex)) {
+      if (!localStorage.getItem('static_hex_id')) {
+        localStorage.setItem('static_hex_id', urlHex.toUpperCase());
+      }
+      var u = new URL(location.href);
+      u.searchParams.delete('hex');
+      history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
+    }
+  } catch (e) { }
+})();
+</script>
+
+  <link rel="preconnect" href="https://raw.githubusercontent.com" crossorigin>
+  <link rel="preconnect" href="https://api.github.com" crossorigin>
+  <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+
+  <link rel="preload" href="style.css" as="style">
+  <link rel="preload" href="script.js" as="script" crossorigin="anonymous">
+  <link rel="preload" href="javascript/core/config.js" as="script" crossorigin="anonymous">
+
+  <link rel="modulepreload" href="javascript/ui/wood-interface.js" crossorigin="anonymous">
+  <link rel="modulepreload" href="javascript/core/state.js" crossorigin="anonymous">
+  <link rel="modulepreload" href="javascript/features/svg-processor.js" crossorigin="anonymous">
+  <link rel="modulepreload" href="javascript/ui/pdf-viewer.js" crossorigin="anonymous">
+
+  <script>
+  (function () {
+    try {
+      var addHint = function (rel, href, attrs) {
+        var link = document.createElement('link');
+        link.rel = rel;
+        link.href = href;
+        for (var k in attrs) link.setAttribute(k, attrs[k]);
+        document.head.appendChild(link);
+      };
+
+      if (!localStorage.getItem('preload_done')) {
+        addHint('modulepreload', 'javascript/features/preload-game.js', { crossorigin: 'anonymous' });
+        return;
+      }
+
+      var group = localStorage.getItem('selectedGroup');
+      var img = /^[A-F]$/.test(group || '') && localStorage.getItem('map_img:' + group);
+      if (img && /^image\/[A-F]\/[\w.-]+\.webp$/.test(img)) {
+        addHint('preload', img, { as: 'image', type: 'image/webp', fetchpriority: 'high' });
+      }
+    } catch (e) { }
+  })();
+  </script>
+
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    #ios-install-banner {
+      display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 99999;
+      background: #1a1a2e; color: #fff; padding: 14px 16px; font-family: Arial, sans-serif;
+      font-size: 14px; direction: rtl; box-shadow: 0 -2px 12px rgba(0,0,0,0.5);
+      border-top: 1px solid #333; align-items: center; gap: 12px;
+    }
     #ios-install-banner.show { display: flex; }
     #ios-install-banner img { width: 40px; height: 40px; border-radius: 8px; flex-shrink: 0; }
     #ios-install-banner .banner-text { flex: 1; line-height: 1.5; }

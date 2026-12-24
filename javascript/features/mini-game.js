@@ -169,7 +169,8 @@ export function initializeMiniGame() {
 
         await sendScoreToServer(playerName, score, deviceId);
 
-        const { data: top5 } = await fetchTop5(true);
+        await sendScoreToServer(playerName, score, deviceId);
+const { data: top5 } = await fetchTop5(true);
         if (leaderboardList) {
             renderLeaderboard(leaderboardList, top5, deviceId);
         }

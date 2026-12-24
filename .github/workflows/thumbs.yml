@@ -1,4 +1,4 @@
-name: Generate Thumbs
+name: Generate Thumbs + PWA Assets
 
 on:
   push:
@@ -10,8 +10,14 @@ on:
       - '**/*.pptx'
       - '**/*.ppt'
       - 'scripts/generate-thumbs.mjs'
+      - 'scripts/generate-pwa-assets.mjs'
+      - 'image/0.webp'
       - '.github/workflows/thumbs.yml'
   workflow_dispatch:
+
+concurrency:
+  group: thumbs-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -39,14 +45,18 @@ jobs:
       - name: Generate thumbs
         run: node scripts/generate-thumbs.mjs
 
-      - name: Commit thumbs
+      - name: Generate PWA assets
+        run: node scripts/generate-pwa-assets.mjs
+
+      - name: Commit generated assets
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add thumbs/
+          git add thumbs/ icons/ splash/
           if ! git diff --cached --quiet; then
-            git commit -m "chore: regenerate thumbs [skip ci]"
+            git commit -m "chore: regenerate thumbs + PWA assets [skip ci]"
+            git pull --rebase
             git push
           else
-            echo "No thumb changes"
+            echo "No asset changes"
           fi

@@ -1,9 +1,10 @@
 // =====================================
-// update-checker.js - زرّين التحديث + كشف النظام
+// update-checker.js - زرّين التحديث + PWA install
 // =====================================
 import { RELEASES_API_URL, RELEASES_PAGE_URL, apkDownloadUrl, GITHUB_USER, REPO_NAME } from './config.js';
 import { clearAppCaches } from './utils.js';
 import { isNativeApp, getPlugin } from '../features/sync-local.js';
+import { initPWAInstall, canInstallPWA, promptInstall, isInstalledPWA } from './pwa-install.js';
 
 const API = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}`;
 const RELEASE_CACHE_KEY = 'app_release_cache';
@@ -15,7 +16,6 @@ const lsGet = (key) => { try { return localStorage.getItem(key); } catch (e) { r
 const lsSet = (key, value) => { try { localStorage.setItem(key, value); } catch (e) {} };
 const lsRemove = (key) => { try { localStorage.removeItem(key); } catch (e) {} };
 
-// 🆕 كشف النظام
 function detectPlatform() {
     if (isNativeApp()) return 'native';
     const ua = navigator.userAgent || '';
@@ -238,8 +238,16 @@ function renderAppButton() {
     const { native, release, installed } = appState;
     let text = '📱 تحميل التطبيق';
     let hasUpdate = false;
+    let state = 'default';
 
-    if (platform === 'ios') {
+    // 🆕 Priority: PWA install > native update > platform-specific
+    if (canInstallPWA()) {
+        text = '📲 تثبيت التطبيق';
+        state = 'pwa';
+    } else if (isInstalledPWA()) {
+        text = '✅ التطبيق مثبّت';
+        state = 'installed';
+    } else if (platform === 'ios') {
         text = '📱 تثبيت على iPhone';
     } else if (isDesktop(platform)) {
         text = '💻 متصفح فقط';
@@ -261,6 +269,7 @@ function renderAppButton() {
     if (_appBtnEl) {
         _appBtnEl.classList.toggle('has-update', hasUpdate);
         _appBtnEl.setAttribute('data-platform', platform);
+        _appBtnEl.setAttribute('data-state', state);
     }
     appLabel.setBase(text);
     return hasUpdate;
@@ -284,9 +293,12 @@ export async function initUpdateButtons() {
     appState.release = readReleaseCache();
     renderAppButton();
 
+    // 🆕 PWA install listener
+    initPWAInstall();
+    window.addEventListener('pwa-install-state-changed', () => { renderAppButton(); });
+
     refreshSiteButton().catch(() => {});
 
-    // Only fetch release if Android/native (others don't need it)
     let installed = null;
     let release = appState.release;
     if (isAndroidLike(appState.platform)) {
@@ -304,6 +316,27 @@ export async function initUpdateButtons() {
 
 export async function onAppButtonClick() {
     if (appBusy) return;
+
+    // 🆕 PWA install — priority
+    if (canInstallPWA()) {
+        appBusy = true;
+        try {
+            const result = await promptInstall();
+            if (!result.ok) {
+                appLabel.set('⚠️ تم إلغاء التثبيت', 3000);
+            }
+        } finally {
+            appBusy = false;
+        }
+        return;
+    }
+
+    // 🆕 Already installed PWA
+    if (isInstalledPWA()) {
+        appLabel.set('✅ التطبيق مثبّت', 3000);
+        return;
+    }
+
     const platform = appState.platform;
 
     if (platform === 'ios') {

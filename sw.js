@@ -12,7 +12,7 @@ if (typeof Promise !== 'undefined' && !Promise.prototype.finally) {
 }
 
 const CACHE_FAMILY = 'semester-1';
-const CACHE_NAME = CACHE_FAMILY + '-cache-v135';
+const CACHE_NAME = CACHE_FAMILY + '-cache-v137';
 const CONTENT_CACHE = CACHE_FAMILY + '-content';
 
 const RAW_HOST = 'raw.githubusercontent.com';
@@ -54,6 +54,19 @@ const urlsToCache = [
    './javascript/features/svg-processor.js',
    './javascript/features/sync-local.js',
    './image/wood.webp',
+   './manifest.json',
+   './icons/icon-72.png',
+   './icons/icon-96.png',
+   './icons/icon-128.png',
+   './icons/icon-144.png',
+   './icons/icon-152.png',
+   './icons/icon-167.png',
+   './icons/icon-180.png',
+   './icons/icon-192.png',
+   './icons/icon-384.png',
+   './icons/icon-512.png',
+   './icons/icon-192-maskable.png',
+   './icons/icon-512-maskable.png',
 ];
 
 const OFFLINE_HTML = `<!DOCTYPE html>

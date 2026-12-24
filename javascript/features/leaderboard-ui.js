@@ -64,8 +64,19 @@ export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = nu
     }
 
     try {
-        const { data, fromCache } = await fetchTop5(!!cached);
+        const result = await fetchTop5(!!cached);
+        const data = result.data;
+        const fromCache = result.fromCache;
+        const source = result.source;
+
         renderLiveLeaderboard(listEl, data, currentDeviceId, fromCache, statusEl);
+
+        if (statusEl && !fromCache) {
+            // مصدر البيانات الفعلي
+            if (source === 'cloud') statusEl.textContent = '☁️ سحابة';
+            else if (source === 'manual') statusEl.textContent = '📋 يدوي';
+            // source === 'cache' بيتعالج في renderLiveLeaderboard
+        }
     } catch (e) {
         if (statusEl) {
             statusEl.textContent = '❌ خطأ';

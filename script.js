@@ -223,5 +223,37 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         schedulePeriodicSwUpdate();
+              schedulePeriodicSwUpdate();
+
+        // 🆕 PWA shortcuts: ?action=search | ?action=update
+        try {
+            const action = new URLSearchParams(location.search).get('action');
+            if (action) {
+                // Clean URL first
+                try {
+                    const u = new URL(location.href);
+                    u.searchParams.delete('action');
+                    history.replaceState({}, '', u.pathname + (u.search || '') + u.hash);
+                } catch (e) {}
+
+                if (action === 'search') {
+                    setTimeout(() => {
+                        const input = document.getElementById('search-input');
+                        const eye = document.getElementById('eye-toggle-standalone');
+                        if (eye && !document.body.classList.contains('search-is-open')) {
+                            eye.click();
+                            setTimeout(() => { if (input) input.focus(); }, 200);
+                        } else if (input) {
+                            input.focus();
+                        }
+                    }, 800);
+                } else if (action === 'update') {
+                    setTimeout(() => {
+                        const btn = document.getElementById('update-btn');
+                        if (btn) btn.dispatchEvent(new Event('click'));
+                    }, 1200);
+                }
+            }
+        } catch (e) {}
     }
 });
