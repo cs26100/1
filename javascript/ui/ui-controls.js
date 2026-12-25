@@ -3,10 +3,14 @@
 // ============================================
 
 import { NAV_STATE } from '../core/config.js';
-import { clearAppCaches, getStaticHexId } from '../core/utils.js';
+import { clearAppCaches, getStaticHexId, escapeHTML, getDeviceId } from '../core/utils.js';
 import { goToWood, pushNavigationState, goToMapEnd } from '../core/navigation.js';
 import { GROUP_ACCESS } from '../groups-data.js';
 import { verifyOnline, isOnlineNow, onNetworkChange } from '../core/network.js';
+import { PersonalRecord, LeaderboardCache } from '../features/leaderboard-core.js';
+import { pushCloudScore } from '../features/leaderboard-cloud.js';
+import { loadLiveLeaderboard } from '../features/leaderboard-ui.js';
+import { hasProfanity, isCurrentUserBanned } from '../core/moderation.js';
 
 export function applyGroupLocks() {
     const currentHex = getStaticHexId();
@@ -85,12 +89,15 @@ export function setupGroupSelectionButtons() {
 export function setupPreloadButton() {
     const preloadBtn = document.getElementById('preload-btn');
     if (preloadBtn) {
-        preloadBtn.addEventListener('click', function (e) {
+        preloadBtn.addEventListener('click', async function (e) {
             e.stopPropagation();
-            console.log('🔄 العودة لشاشة التحميل المسبق');
-            localStorage.removeItem('preload_done');
-            localStorage.removeItem('last_visit_timestamp');
-            window.location.reload();
+            console.log('🎮 فتح اللعبة فقط بدون إعادة تحميل');
+            try {
+                const mod = await import('../features/preload-game.js');
+                await mod.initPreloadSystem({ gameOnly: true });
+            } catch (err) {
+                console.error('❌ فشل فتح شاشة اللعبة:', err);
+            }
         });
     }
 }
@@ -119,6 +126,66 @@ export function setupResetButton() {
             window.location.href = window.location.origin + window.location.pathname + '?v=' + Date.now();
         });
     }
+}
+
+export function setupNameButton() {
+    const handler = async () => {
+        if (isCurrentUserBanned()) {
+            alert('🚫 لا يمكنك تعديل الاسم.');
+            return;
+        }
+
+        const current = localStorage.getItem('user_real_name') || '';
+        const input = prompt('اكتب اسمك اللي هيظهر في لوحة الصدارة (حتى 30 حرف):', current);
+        if (input === null) return;
+
+        const clean = String(input).trim().slice(0, 30);
+        if (!clean || clean === 'زائر') {
+            alert('اكتب اسم صحيح.');
+            return;
+        }
+
+        if (hasProfanity(clean)) {
+            alert('⚠️ الاسم يحتوي على كلمات غير لائقة. اختر اسمًا آخر.');
+            return;
+        }
+
+        localStorage.setItem('user_real_name', clean);
+
+        const groupH1 = document.querySelector('#group-selection-screen h1');
+        if (groupH1) {
+            groupH1.innerHTML = `مرحباً بك يا <span style="color:#ffca28;">${escapeHTML(clean)}</span> إختر جروبك`;
+        }
+        const loadingH1 = document.querySelector('#loading-content h1');
+        if (loadingH1) {
+            loadingH1.innerHTML = `أهلاً بك يا <span style="color:#ffca28;">${escapeHTML(clean)}</span>`;
+        }
+
+        const score = PersonalRecord.get();
+        const deviceId = getDeviceId();
+        try {
+            if (score > 0) {
+                await pushCloudScore(clean, score, deviceId);
+                LeaderboardCache.invalidate();
+
+                const liveList = document.getElementById('liveLeaderboardList');
+                const liveStatus = document.getElementById('liveLeaderboardStatus');
+                if (liveList) {
+                    loadLiveLeaderboard(liveList, deviceId, liveStatus);
+                }
+            }
+        } catch (e) {
+            console.warn('⚠️ فشل تحديث الاسم على السكور القديم:', e);
+        }
+
+        alert(`✅ تم حفظ الاسم: ${clean}`);
+        window.dispatchEvent(new CustomEvent('cs26:nameChanged', { detail: { name: clean } }));
+    };
+
+    const btn1 = document.getElementById('edit-name-btn');
+    const btn2 = document.getElementById('edit-name-btn-2');
+    if (btn1) btn1.addEventListener('click', handler);
+    if (btn2) btn2.addEventListener('click', handler);
 }
 
 export function setupMoveToggleButton() {
@@ -168,7 +235,7 @@ export function setupBackButtonInSVG(getCurrentFolder, setCurrentFolder, updateW
 }
 
 // ============================================
-// ✅ زر فحص النت (الركن 0:0)
+// ✅ زر فحص النت
 // ============================================
 let netButtonWired = false;
 
@@ -222,10 +289,7 @@ export function setupNetCheckButton() {
 }
 
 // ============================================
-// 🆕 Fixed controls hover (v2 — skip transform if can't scale up)
-//   - hover on one → hide siblings
-//   - if scale > 1 → move to center + scale to fit ≤800×200
-//   - if scale ≤ 1 (back-btn 800×70, net-check 92×216) → keep position & size
+// 🆕 Fixed controls hover
 // ============================================
 let fixedControlsHoverWired = false;
 
@@ -238,7 +302,6 @@ export function setupFixedControlsHover() {
     const TARGET_CY = 122;
     const MAX_W = 800;
     const MAX_H = 200;
-    // لو scale ≤ 1.02 يعني الزر مش هيكبر → نسيب مكانه ومقاسه ثابتين
     const SCALE_THRESHOLD = 1.02;
 
     const buttons = Array.from(layer.children).filter(
@@ -258,7 +321,6 @@ export function setupFixedControlsHover() {
         const cy = bbox.y + bbox.height / 2;
         const scale = Math.min(MAX_W / bbox.width, MAX_H / bbox.height);
 
-        // ✅ الزر مش هيكبر (مثلاً back-btn 800×70 أو net-check 92×216) → سيب مكانه ثابت
         if (scale <= SCALE_THRESHOLD) return;
 
         const dx = TARGET_CX - cx;

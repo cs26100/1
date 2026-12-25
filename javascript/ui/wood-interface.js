@@ -12,7 +12,7 @@ import { globalFileTree, currentGroup, currentFolder, setCurrentFolder } from '.
 import { updateDynamicSizes, fetchGlobalTree, refreshGlobalTree } from '../core/group-loader.js';
 import { isNativeApp } from '../features/sync-local.js';
 import { isOnlineNow, onNetworkChange, setupNetworkMonitor } from '../core/network.js';
-import {setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,setupNetCheckButton, setupFixedControlsHover} from './ui-controls.js';
+import {setupGroupChangeButton, setupGroupSelectionButtons, setupPreloadButton,setupResetButton, setupMoveToggleButton, setupSearchIcon, setupBackButtonInSVG,setupNetCheckButton, setupFixedControlsHover, setupNameButton} from './ui-controls.js';
 import { setupSearchInput, setupEyeToggleSystem } from './search-and-eye.js';
 
 const ALLOWED_EXTENSIONS = ['pdf','png','jpg','jpeg','webp','gif','heic','mp3','wav','m4a','aac','ogg','mp4','webm','pptx','ppt'];
@@ -53,8 +53,7 @@ let _browserCachedAt = 0;
 let _networkListenerSetup = false;
 let _resizeTimer = null;
 
-// 🆕 zoom sync
-let _cardRefs = [];   // [{el, p}]
+let _cardRefs = [];
 let _minX = 0;
 let _baseScale = 1;
 let _zoomRaf = null;
@@ -142,11 +141,6 @@ async function cleanStaleSWCache() {
     } catch (e) {}
 }
 
-// ════════════════════════════════════════════════════
-// 🏗️ بناء بطاقات HTML
-// ════════════════════════════════════════════════════
-
-// ثابت واحد فوق في wood-interface.js
 const CARD_FONT_RATIO = 0.7;
 
 function _applyCardGeom(el, p, scale, minX) {
@@ -186,7 +180,6 @@ function _buildFolderCard(p, scale, minX) {
         updateWoodInterface();
     });
 
-    // long-press → hover (mobile)
     let thTimer = null;
     let touchMoved = false, touchStartX = 0, touchStartY = 0;
 
@@ -292,7 +285,6 @@ function _buildFileCard(p, scale, minX, ctx) {
         smartOpen(p.item);
     });
 
-    // long-press 300ms → hover، 500ms → preview
     let thTimer = null, lpTimer = null;
     let touchMoved = false, touchStartX = 0, touchStartY = 0;
     let hoverActive = false, lpTriggered = false;
@@ -378,9 +370,6 @@ function _renderApiError(woodLayer) {
     woodLayer.appendChild(msg);
 }
 
-// ════════════════════════════════════════════════════
-// 🆕 Zoom sync — reposition cards on SVG zoom
-// ════════════════════════════════════════════════════
 function _repositionAllCards(zoom) {
     const scale = _baseScale * zoom;
     for (let i = 0; i < _cardRefs.length; i++) {
@@ -397,9 +386,6 @@ window.addEventListener('svgzoom', (e) => {
     });
 });
 
-// ════════════════════════════════════════════════════
-// 🌳 الدالة الرئيسية
-// ════════════════════════════════════════════════════
 export async function updateWoodInterface() {
     ensureNetworkSetup();
 
@@ -534,12 +520,11 @@ export async function updateWoodInterface() {
         itemsBySubject[subjectKey].push(item);
     });
 
-    // ── Layout constants (uniform) ─────────────────────
     const PAGE_WIDTH = 1024;
     const CARD_X = 120, CARD_W = 780, CARD_H = 200;
-    const CARD_GAP = 20;         // 🆕 موحد لكل الكروت
+    const CARD_GAP = 20;
     const MAX_Y = 2454;
-    const TOP_START = 250;       // 🆕 موحد لكل الصفحات
+    const TOP_START = 250;
 
     const planned = [];
     let pageIndex = 0;
@@ -586,7 +571,6 @@ export async function updateWoodInterface() {
             }
             if (!shouldDisplay) continue;
 
-            // 🆕 page break uniform (MAX_Y only)
             if (yPosition + CARD_H > MAX_Y) {
                 pageIndex++;
                 yPosition = TOP_START;
@@ -736,6 +720,7 @@ export function initWoodUI() {
     setupEyeToggleSystem();
     setupNetCheckButton();
     setupFixedControlsHover();
+    setupNameButton();
 }
 
 export function goUpOneFolder() {

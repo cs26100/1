@@ -6,7 +6,15 @@ import { PersonalRecord, sendScoreToServer, fetchTop5 } from './leaderboard-core
 import { renderLeaderboard, renderLiveLeaderboard, loadLiveLeaderboard, refreshPersonalRecordUI } from './leaderboard-ui.js';
 import { getPlayerName, getDeviceId } from '../core/utils.js';
 
+let _activeGameCleanup = null;
+
 export function initializeMiniGame() {
+    // ✅ تنظيف أي نسخة قديمة شغالة قبل بدء نسخة جديدة
+    if (typeof _activeGameCleanup === 'function') {
+        try { _activeGameCleanup(); } catch (e) {}
+        _activeGameCleanup = null;
+    }
+
     const gameContainer = document.getElementById('gameContainer');
     const runner = document.getElementById('runner');
     const heartsDisplay = document.getElementById('heartsDisplay');
@@ -35,6 +43,8 @@ export function initializeMiniGame() {
     let usedLanesInWave = [];
     let spawnInterval = 1800;
     let spawnerIntervalId = null;
+    let rafId = null;
+    let leaderboardIntervalId = null;
 
     const deviceId = getDeviceId();
 
@@ -49,8 +59,11 @@ export function initializeMiniGame() {
         runner.style.left = lanes[runnerPosition + 1] + '%';
     }
 
-    if (leftBtn) leftBtn.addEventListener('click', () => moveRunner(1));
-    if (rightBtn) rightBtn.addEventListener('click', () => moveRunner(-1));
+    const onLeftClick = () => moveRunner(1);
+    const onRightClick = () => moveRunner(-1);
+
+    if (leftBtn) leftBtn.addEventListener('click', onLeftClick);
+    if (rightBtn) rightBtn.addEventListener('click', onRightClick);
 
     const onKeyDown = (e) => {
         if (e.key === 'ArrowLeft' || e.key === 'a') moveRunner(-1);
@@ -69,6 +82,8 @@ export function initializeMiniGame() {
     }
 
     function spawnItem() {
+        if (!gameActive) return;
+
         const rand = Math.random();
         let emoji, type;
         if (rand < 0.15) { emoji = '💊'; type = 'pill'; }
@@ -135,11 +150,13 @@ export function initializeMiniGame() {
             }
         }
 
-        requestAnimationFrame(updateGame);
+        rafId = requestAnimationFrame(updateGame);
     }
 
     async function endGame() {
         gameActive = false;
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+
         const playerName = getPlayerName();
         if (spawnerIntervalId) {
             clearInterval(spawnerIntervalId);
@@ -163,14 +180,25 @@ export function initializeMiniGame() {
             }
         }
 
-        if (isNewRecord) {
-            await PersonalRecord.syncToCloud(playerName, deviceId);
+        // ✅ إرسال النتيجة مرة واحدة مع حماية من فشل الشبكة
+        try {
+            if (isNewRecord) {
+                await PersonalRecord.syncToCloud(playerName, deviceId);
+            }
+            await sendScoreToServer(playerName, score, deviceId);
+        } catch (e) {
+            console.warn('⚠️ فشل إرسال النتيجة:', e);
         }
 
-        await sendScoreToServer(playerName, score, deviceId);
+        // ✅ جلب لوحة الصدارة مع حماية
+        let top5 = [];
+        try {
+            const res = await fetchTop5(true);
+            top5 = (res && Array.isArray(res.data)) ? res.data : [];
+        } catch (e) {
+            console.warn('⚠️ فشل جلب لوحة الصدارة:', e);
+        }
 
-        await sendScoreToServer(playerName, score, deviceId);
-const { data: top5 } = await fetchTop5(true);
         if (leaderboardList) {
             renderLeaderboard(leaderboardList, top5, deviceId);
         }
@@ -185,8 +213,11 @@ const { data: top5 } = await fetchTop5(true);
     }
 
     function restartGame() {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+
         activeItems.forEach(item => item.element.remove());
         activeItems = [];
+        usedLanesInWave = [];
 
         hearts = START_HEARTS;
         score = 0;
@@ -203,17 +234,17 @@ const { data: top5 } = await fetchTop5(true);
 
         if (spawnerIntervalId) clearInterval(spawnerIntervalId);
         startSpawning();
-        requestAnimationFrame(updateGame);
+        rafId = requestAnimationFrame(updateGame);
     }
 
-    if (restartBtn) restartBtn.addEventListener('click', restartGame);
+    const onRestartClick = () => restartGame();
+    if (restartBtn) restartBtn.addEventListener('click', onRestartClick);
 
     function startSpawning() {
         if (spawnerIntervalId) clearInterval(spawnerIntervalId);
         spawnerIntervalId = setInterval(() => {
             if (gameActive) {
                 spawnWave();
-                waveCounter++;
 
                 if (waveCounter % 3 === 0) {
                     fallSpeed += 0.15;
@@ -228,20 +259,40 @@ const { data: top5 } = await fetchTop5(true);
     }
 
     startSpawning();
-    requestAnimationFrame(updateGame);
+    rafId = requestAnimationFrame(updateGame);
 
     if (liveLeaderboardList) {
         loadLiveLeaderboard(liveLeaderboardList, deviceId, liveLeaderboardStatus);
     }
 
-    setInterval(() => {
+    leaderboardIntervalId = setInterval(() => {
         if (!gameActive && liveLeaderboardList) {
             loadLiveLeaderboard(liveLeaderboardList, deviceId, liveLeaderboardStatus);
         }
     }, 30000);
 
-    return () => {
-        if (spawnerIntervalId) clearInterval(spawnerIntervalId);
+    const cleanup = () => {
+        gameActive = false;
+
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (spawnerIntervalId) { clearInterval(spawnerIntervalId); spawnerIntervalId = null; }
+        if (leaderboardIntervalId) { clearInterval(leaderboardIntervalId); leaderboardIntervalId = null; }
+
         document.removeEventListener('keydown', onKeyDown);
+        if (leftBtn) leftBtn.removeEventListener('click', onLeftClick);
+        if (rightBtn) rightBtn.removeEventListener('click', onRightClick);
+        if (restartBtn) restartBtn.removeEventListener('click', onRestartClick);
+
+        activeItems.forEach(item => item.element.remove());
+        activeItems = [];
+        usedLanesInWave = [];
+
+        if (_activeGameCleanup === cleanup) _activeGameCleanup = null;
+        if (window.__stopMiniGame === cleanup) window.__stopMiniGame = null;
     };
+
+    _activeGameCleanup = cleanup;
+    window.__stopMiniGame = cleanup;
+
+    return cleanup;
 }

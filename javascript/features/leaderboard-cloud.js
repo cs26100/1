@@ -2,9 +2,11 @@
 // leaderboard-cloud.js - Cloud Leaderboard (Firebase RTDB REST)
 // ============================================
 import { LEADERBOARD_DB_URL } from '../core/config.js';
+import { filterLeaderboard } from '../core/moderation.js';
 
 const TIMEOUT_MS = 5000;
 const MAX_SCORES = 5;
+const FETCH_LIMIT = 30; // نجيب أكتر عشان بعد الفلترة يفضل عندنا 5
 const SCORE_KEY = 'leaderboard';
 const MAX_SCORE_VALUE = 10000;
 const MAX_NAME_LEN = 30;
@@ -46,7 +48,7 @@ export function cloudConfigured() {
 export async function fetchCloudTop5() {
     if (!isConfigured()) return null;
     try {
-        const url = `${normalizeBaseUrl()}/${SCORE_KEY}.json?orderBy="score"&limitToLast=${MAX_SCORES}`;
+        const url = `${normalizeBaseUrl()}/${SCORE_KEY}.json?orderBy="score"&limitToLast=${FETCH_LIMIT}`;
         const data = await fetchJson(url);
         if (!data) return [];
         if (typeof data !== 'object') return [];
@@ -57,9 +59,9 @@ export async function fetchCloudTop5() {
             device_id: (v && v.deviceId) || '',
             ts: (v && v.ts) || 0
         }));
-        // limitToLast بيرجع تصاعدي — نعكسها + ناخد top 5
         scores.sort((a, b) => b.score - a.score);
-        return scores.slice(0, MAX_SCORES);
+        const filtered = filterLeaderboard(scores);
+        return filtered.slice(0, MAX_SCORES);
     } catch (e) {
         console.warn('⚠️ cloud fetch فشل:', e && e.message);
         return null;

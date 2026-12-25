@@ -1,29 +1,52 @@
-// ============================================
-// preload.js - شاشة التحميل المسبق (عرض التقدّم فقط)
-// ============================================
-
 import { TREE_API_URL } from '../core/config.js';
 
-// ✅ وقت كافي لعرض تقدّم حقيقي قبل ما نسيب المستخدم يكمل
-// (SW بيكمل التخزين في الخلفية بعد "جاهز")
 const STALL_TIMEOUT_MS = 1500;
 
-export function initPreload(onComplete) {
+export function initPreload(onComplete, options = {}) {
+    const { skipPrecache = false } = options;
     const preloadScreen = document.getElementById('preload-screen');
     if (!preloadScreen) return;
 
-    preloadScreen.classList.remove('hidden');
-    const mainContent = [
-        document.getElementById('group-selection-screen'),
-        document.getElementById('js-toggle-container'),
-        document.getElementById('scroll-container'),
-        document.getElementById('loading-overlay')
+    const mainIds = [
+        'group-selection-screen',
+        'js-toggle-container',
+        'scroll-container',
+        'loading-overlay',
+        'eye-toggle-standalone'
     ];
-    mainContent.forEach(el => { if (el) el.style.display = 'none'; });
+    const savedDisplay = new Map();
+    mainIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            savedDisplay.set(el, el.style.display);
+            el.style.display = 'none';
+        }
+    });
+
+    preloadScreen.classList.remove('hidden');
 
     const progressBar = document.getElementById('progressBar');
     const fileStatus = document.getElementById('fileStatus');
     const continueBtn = document.getElementById('continueBtn');
+
+    if (skipPrecache) {
+        if (progressBar) {
+            progressBar.style.width = '100%';
+            progressBar.textContent = '100%';
+        }
+        if (fileStatus) fileStatus.textContent = '🎮 جاهز للعب!';
+        if (continueBtn) {
+            continueBtn.style.display = 'flex';
+            continueBtn.onclick = () => {
+                preloadScreen.classList.add('hidden');
+                savedDisplay.forEach((display, el) => { el.style.display = display; });
+                if (typeof window.__stopMiniGame === 'function') {
+                    try { window.__stopMiniGame(); } catch (e) {}
+                }
+            };
+        }
+        return;
+    }
 
     let finished = false;
     let stallTimer = null;
@@ -43,7 +66,6 @@ export function initPreload(onComplete) {
         updateProgress(1, 1);
         if (fileStatus) fileStatus.textContent = message;
         if (continueBtn) continueBtn.style.display = 'flex';
-
         if (typeof onComplete === 'function') onComplete();
     }
 
@@ -81,21 +103,18 @@ export function initPreload(onComplete) {
                 if (registration.active) {
                     registration.postMessage({ action: 'precache', warm: [TREE_API_URL] });
                 }
-            }).catch(() => { });
+            }).catch(() => {});
     } else {
         finish('✔ جاهز');
     }
 
     if (continueBtn) {
-        continueBtn.addEventListener('click', () => {
-            console.log('✅ حفظ حالة preload_done');
+        continueBtn.onclick = () => {
             localStorage.setItem('preload_done', 'true');
             localStorage.setItem('last_visit_timestamp', Date.now());
-
             preloadScreen.classList.add('hidden');
-            mainContent.forEach(el => { if (el) el.style.display = ''; });
-
+            savedDisplay.forEach((display, el) => { el.style.display = display; });
             window.location.reload();
-        });
+        };
     }
 }

@@ -1,7 +1,3 @@
-// ============================================
-// preload-game.js - نقطة الدخول لنظام التحميل واللعبة
-// ============================================
-
 import { initPreload } from './preload.js';
 import { initializeMiniGame } from './mini-game.js';
 import { loadLiveLeaderboard, refreshPersonalRecordUI } from './leaderboard-ui.js';
@@ -10,9 +6,17 @@ import { getPlayerName, getDeviceId } from '../core/utils.js';
 import { fetchGlobalTree } from '../core/group-loader.js';
 import { GROUP_DATA } from '../groups-data.js';
 
-export function initPreloadSystem() {
+export function initPreloadSystem(options = {}) {
+    const { gameOnly = false } = options;
     const preloadDone = localStorage.getItem('preload_done');
     const preloadScreen = document.getElementById('preload-screen');
+
+    if (gameOnly) {
+        if (!preloadScreen) return;
+        initPreload(null, { skipPrecache: true });
+        initializeMiniGame();
+        return;
+    }
 
     if (!preloadDone && preloadScreen) {
         console.log('🔄 أول زيارة - تفعيل شاشة Preload مع اللعبة المصغرة');
@@ -21,7 +25,6 @@ export function initPreloadSystem() {
             console.log('⚡ تم تحميل شجرة الملفات مسبقاً في الخلفية');
         }).catch(() => {});
 
-        // ✅ صورة واحدة فقط (أول مجموعة) بدل كل المجموعات
         try {
             var _groups = Object.keys(GROUP_DATA);
             var _firstGroup = _groups.length ? GROUP_DATA[_groups[0]] : null;

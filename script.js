@@ -7,7 +7,8 @@ import { setupBackButton } from './javascript/core/navigation.js';
 import { preventInteractionWhenHidden, initWoodUI, updateWelcomeMessages } from './javascript/ui/wood-interface.js';
 import { initPDFViewer } from './javascript/ui/pdf-viewer.js';
 import { initializeGroup } from './javascript/core/group-loader.js';
-import { resetBrowserZoom, setupMouseWheelZoom } from './javascript/core/utils.js';
+import { resetBrowserZoom, setupMouseWheelZoom, getStaticHexId } from './javascript/core/utils.js';
+import { isCurrentUserBanned, showBanScreen } from './javascript/core/moderation.js';
 
 window.addEventListener('error', (e) => {
     console.error('🔴 Unhandled error:', e.error || e.message);
@@ -168,6 +169,23 @@ function schedulePeriodicSwUpdate() {
 
 document.addEventListener('DOMContentLoaded', async () => {
     window.__appBooted = true;
+
+    // ✅ ضمان وجود HEX ثم فحص الحظر
+    getStaticHexId();
+    if (isCurrentUserBanned()) {
+        console.log('🚫 المستخدم محظور (فحص فوري)');
+        showBanScreen();
+        return;
+    }
+
+    // ✅ فحص متأخر: بعد ما tracker يولّد fingerprint (لو المستخدم مسح بيانات المتصفح)
+    setTimeout(() => {
+        if (isCurrentUserBanned()) {
+            console.log('🚫 المستخدم محظور (فحص بعد fingerprint)');
+            showBanScreen();
+        }
+    }, 3000);
+
     console.log('✅ script.js تم تحميله بالكامل');
     try { setupMouseWheelZoom(); } catch (e) {}
     const hoverSwitch = document.getElementById('js-toggle');
@@ -228,7 +246,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const action = new URLSearchParams(location.search).get('action');
             if (action) {
-                // Clean URL first
                 try {
                     const u = new URL(location.href);
                     u.searchParams.delete('action');
