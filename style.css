@@ -877,12 +877,22 @@ body:not(.search-is-open) #js-toggle-container { display: none !important; }
 .wood-card-name {
   position: absolute; left: 0; right: 0; bottom: 0;
   background: rgba(0, 0, 0, 0.78);
-  color: #fff; font-weight: bold; text-align: center;
+  color: #fff; font-weight: bold;
   padding: 0.06em 0.3em;
   font-family: 'Segoe UI', Arial, sans-serif;
   font-size: 0.4em; line-height: 1.1;
+  pointer-events: none;
+  display: flex; align-items: center; gap: 0.25em;
+  direction: ltr; text-align: left;
+}
+.wood-card-name-text {
+  flex: 1; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  pointer-events: none; direction: rtl;
+  direction: ltr; text-align: left;
+}
+.wood-card-name-emoji {
+  flex-shrink: 0;
+  line-height: 1;
 }
 
 .wood-card-status {

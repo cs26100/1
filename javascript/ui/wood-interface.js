@@ -267,11 +267,20 @@ function _buildFileCard(p, scale, minX, ctx) {
         el.appendChild(img);
     }
 
-    const nameEl = document.createElement('div');
-    nameEl.className = 'wood-card-name';
-    const displayName = p.cleanName.length > 40 ? p.cleanName.substring(0, 37) + '…' : p.cleanName;
-    nameEl.textContent = emoji + ' ' + displayName;
-    el.appendChild(nameEl);
+const nameEl = document.createElement('div');
+nameEl.className = 'wood-card-name';
+
+const textEl = document.createElement('span');
+textEl.className = 'wood-card-name-text';
+textEl.textContent = p.cleanName;
+
+const iconEl = document.createElement('span');
+iconEl.className = 'wood-card-name-emoji';
+iconEl.textContent = emoji;
+
+nameEl.appendChild(textEl);
+nameEl.appendChild(iconEl);
+el.appendChild(nameEl);
 
     if (!downloaded) {
         const badge = document.createElement('div');
