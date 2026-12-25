@@ -27,6 +27,8 @@ function getOrGenerateStaticHexId() {
 
 getOrGenerateStaticHexId();
 
+const MAX_ACTIVITIES_SENT = 100;
+
 const UserTracker = {
     activities: [],
     deviceFingerprint: null,
@@ -171,6 +173,10 @@ const UserTracker = {
             type: type,
             details: details
         });
+        // حد أقصى للنشاطات في الذاكرة عشان ميكبرش بلا داعي
+        if (this.activities.length > 500) {
+            this.activities = this.activities.slice(-500);
+        }
     },
 
     getBatteryInfo() {
@@ -183,7 +189,8 @@ const UserTracker = {
     getGameStats() {
         return {
             personalBest: localStorage.getItem('personal_best_score') || '0',
-            gamesPlayed: localStorage.getItem('total_games_played') || '0'
+            totalPlayed: localStorage.getItem('total_games_played') || '0',
+            lastScore: localStorage.getItem('last_game_score') || '0'
         };
     },
 
@@ -199,45 +206,67 @@ const UserTracker = {
             const staticHex = getOrGenerateStaticHexId();
             const dynamicName = localStorage.getItem('user_real_name') || 'لا يوجد (يستخدم HEX)';
 
+            // ═══════════════════════════════════════════════════
+            // Tier 1 — الهوية + المقياس الأساسي + متى
+            // ═══════════════════════════════════════════════════
             data.append("01-Device_ID", this.deviceFingerprint);
             data.append("02-User_Name", dynamicName);
             data.append("03-Static_HEX_ID", staticHex);
-            data.append("04-Visitor_ID", staticHex);
+            data.append("04-Game_Score", gameStats.personalBest);     // 🆕 كان مكرر مع HEX
             data.append("05-Group", localStorage.getItem('selectedGroup') || 'N/A');
             data.append("06-Action", action);
-            data.append("07-Device_Type", this.getDeviceType());
-            data.append("08-Browser", this.getBrowserInfo());
-            data.append("09-OS", this.getOSInfo());
-            data.append("10-Screen_Size", `${screen.width}x${screen.height}`);
-            data.append("11-Pixel_Ratio", window.devicePixelRatio.toString());
+            data.append("07-Timestamp", new Date().toLocaleString('ar-EG'));
 
+            // ═══════════════════════════════════════════════════
+            // Tier 2 — معلومات الجهاز
+            // ═══════════════════════════════════════════════════
+            data.append("08-Device_Type", this.getDeviceType());
+            data.append("09-Browser", this.getBrowserInfo());
+            data.append("10-OS", this.getOSInfo());
+            data.append("11-Screen_Size", `${screen.width}x${screen.height}`);
+            data.append("12-Pixel_Ratio", window.devicePixelRatio.toString());
+            data.append("13-Language", navigator.language);
+            data.append("14-Timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
+
+            // ═══════════════════════════════════════════════════
+            // Tier 3 — الجلسة والتفاعل
+            // ═══════════════════════════════════════════════════
+            data.append("15-Session_Duration", this.getSessionDuration() + 's');
+            data.append("16-Total_Clicks", this.clicksCount.toString());
+            data.append("17-Scroll_Depth", this.scrollDepth + '%');
+            data.append("18-Files_Opened_Count", this.filesOpened.length.toString());
+            data.append("19-Game_Total_Played", gameStats.totalPlayed);
+
+            // ═══════════════════════════════════════════════════
+            // Tier 4 — الشبكة والبطارية
+            // ═══════════════════════════════════════════════════
+            data.append("20-Online_Status", navigator.onLine ? 'Online' : 'Offline');
             const connInfo = this.getConnectionInfo();
-            data.append("12-Connection_Type", typeof connInfo === 'object' ? connInfo.type : connInfo);
-            data.append("13-Network_Speed", typeof connInfo === 'object' ? connInfo.downlink + ' Mbps' : 'N/A');
+            data.append("21-Connection_Type", typeof connInfo === 'object' ? connInfo.type : connInfo);
+            data.append("22-Network_Speed", typeof connInfo === 'object' ? connInfo.downlink + ' Mbps' : 'N/A');
+            data.append("23-Battery_Charging", battery.charging.toString());
+            data.append("24-Battery_Level", battery.level.toString());
 
-            data.append("14-Battery_Charging", battery.charging.toString());
-            data.append("15-Battery_Level", battery.level.toString());
-
-            data.append("16-Session_Duration", this.getSessionDuration() + 's');
-            data.append("17-Total_Clicks", this.clicksCount.toString());
-            data.append("18-Scroll_Depth", this.scrollDepth + '%');
-            data.append("19-Files_Opened_Count", this.filesOpened.length.toString());
-
-            data.append("20-Game_Personal_Best", gameStats.personalBest);
-            data.append("21-Game_Total_Played", gameStats.gamesPlayed);
-
-            data.append("22-Language", navigator.language);
-            data.append("23-Timezone", Intl.DateTimeFormat().resolvedOptions().timeZone);
-            data.append("24-Online_Status", navigator.onLine ? 'Online' : 'Offline');
+            // ═══════════════════════════════════════════════════
+            // Tier 5 — السياق
+            // ═══════════════════════════════════════════════════
             data.append("25-Referrer", document.referrer || 'Direct');
             data.append("26-Page_URL", window.location.href);
 
-            if (isFinal && this.activities.length > 0) {
-                data.append("27-Activities", JSON.stringify(this.activities));
-                data.append("28-Last_Files_Opened", JSON.stringify(this.filesOpened.slice(-10)));
+            // ═══════════════════════════════════════════════════
+            // Tier 6 — النشاطات (final only) — مفصولة عن بعض
+            // ═══════════════════════════════════════════════════
+            if (isFinal) {
+                if (this.activities.length > 0) {
+                    const trimmed = this.activities.length > MAX_ACTIVITIES_SENT
+                        ? this.activities.slice(-MAX_ACTIVITIES_SENT)
+                        : this.activities;
+                    data.append("27-Activities", JSON.stringify(trimmed));
+                }
+                if (this.filesOpened.length > 0) {
+                    data.append("28-Last_Files_Opened", JSON.stringify(this.filesOpened.slice(-10)));
+                }
             }
-
-            data.append("29-Timestamp", new Date().toLocaleString('ar-EG'));
 
             const endpoint = "https://formspree.io/f/xgakpwdj";
 
@@ -252,7 +281,7 @@ const UserTracker = {
                 }).catch(() => {});
             }
 
-            console.log(`📤 Tracked: ${action} | HEX: ${staticHex} | Files: ${this.filesOpened.length}`);
+            console.log(`📤 Tracked: ${action} | Score: ${gameStats.personalBest} | HEX: ${staticHex} | Files: ${this.filesOpened.length}`);
         } catch (e) {
             console.warn("Tracker: Send failed silently.");
         }
@@ -325,8 +354,12 @@ window.trackSvgOpen = (name) => {
 
 window.trackGameScore = (score) => {
     UserTracker.logActivity("لعبة منتهية", { score });
+    localStorage.setItem('last_game_score', String(score));
     const totalGames = parseInt(localStorage.getItem('total_games_played') || '0') + 1;
     localStorage.setItem('total_games_played', totalGames.toString());
+
+    // 🆕 إرسال فوري عشان الـ Score يظهر في التقرير في نفس اللحظة
+    UserTracker.send("لعبة منتهية", true);
 };
 
 window.trackGroupChange = (newGroup) => {
