@@ -1,13 +1,14 @@
 // =====================================
-// update-checker.js - زرّين التحديث + تحميل APK
+// update-checker.js - زرّين التحديث + APK + PWA اختصار
 // =====================================
 import { RELEASES_API_URL, RELEASES_PAGE_URL, apkDownloadUrl, GITHUB_USER, REPO_NAME } from './config.js';
 import { clearAppCaches } from './utils.js';
 import { isNativeApp, getPlugin } from '../features/sync-local.js';
+import { initPWAInstall, canInstallPWA, promptInstall, isInstalledPWA } from './pwa-install.js';
 
 const API = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}`;
 const RELEASE_CACHE_KEY = 'app_release_cache';
-const RELEASE_TTL_MS = 60 * 60 * 1000;
+const RELEASE_TTL_MS = 5 * 60 * 1000; // 5 دقايق بدل ساعة عشان ميزنقش نسخة قديمة
 const BUTTON_TEXT_MAX_WIDTH = 360;
 const CACHE_NAME_RE = /^semester-1-cache-v(\d+)$/;
 
@@ -238,24 +239,27 @@ function renderAppButton() {
     let text = '📱 تحميل التطبيق';
     let hasUpdate = false;
 
-    if (platform === 'ios') {
+    if (native) {
+        if (release && installed) {
+            hasUpdate = isNewerVersion(release.tag, installed);
+            text = hasUpdate
+                ? `⬆️ تحديث التطبيق ${tagLabel(release.tag)}`
+                : `✅ آخر إصدار ${tagLabel(installed)}`;
+        } else if (release) {
+            text = `📱 تحميل التطبيق ${tagLabel(release.tag)}`;
+        }
+    } else if (platform === 'android') {
+        // أولوية APK على أندرويد العادي
+        text = release ? `📱 تحميل التطبيق ${tagLabel(release.tag)}` : '📱 تحميل التطبيق';
+    } else if (canInstallPWA()) {
+        text = '📲 تثبيت التطبيق';
+    } else if (isInstalledPWA()) {
+        text = '✅ التطبيق مثبّت';
+    } else if (platform === 'ios') {
         text = '📱 تثبيت على iPhone';
     } else if (isDesktop(platform)) {
-        text = '💻 متصفح فقط';
-    } else if (platform === 'other') {
-        text = '📱 تحميل التطبيق';
-    } else {
-        // android or native
-        if (release) {
-            if (native && installed) {
-                hasUpdate = isNewerVersion(release.tag, installed);
-                text = hasUpdate ? `⬆️ تحديث التطبيق ${tagLabel(release.tag)}` : `✅ آخر إصدار ${tagLabel(installed)}`;
-            } else {
-                text = `📱 تحميل التطبيق ${tagLabel(release.tag)}`;
-            }
-        } else {
-            text = '📱 تحميل التطبيق';
-        }
+        // ✅ بدل «متصفح فقط» — يدعم تثبيت اختصار
+        text = '📲 تثبيت كاختصار';
     }
 
     var _appBtnEl = document.getElementById('app-btn');
@@ -290,8 +294,11 @@ export async function initUpdateButtons() {
     appState.native = isNativeApp();
     appState.platform = detectPlatform();
     appState.release = readReleaseCache();
-    renderAppButton();
 
+    initPWAInstall();
+    window.addEventListener('pwa-install-state-changed', () => renderAppButton());
+
+    renderAppButton();
     refreshSiteButton().catch(() => {});
 
     let installed = null;
@@ -314,61 +321,88 @@ export async function onAppButtonClick() {
 
     const platform = appState.platform;
 
-    if (platform === 'ios') {
-        appLabel.set('📱 شارك ⬆️ ثم Add to Home', 8000);
-        return;
-    }
-
-    if (isDesktop(platform)) {
-        appLabel.set('💻 يعمل على المتصفح', 4000);
-        return;
-    }
-
-    // Android / native path
-    appBusy = true;
-    try {
-        if (!appState.native) {
-            let release = appState.release;
-
-            // ✅ لو الكاش جاهز: نزّل الـ APK فورًا (بدون انتظار) عشان نحافظ على user gesture
-            if (release && release.url) {
-                triggerWebDownload(release.url);
-                return;
-            }
-
-            // ✅ لو مفيش كاش: هات آخر Release ثم نزّل مباشرة (بدون فتح صفحة GitHub)
-            appLabel.set('⏳ جاري تحضير التحميل...');
-            release = await getLatestRelease(true);
+    // 1) تطبيق أندرويد الأصلي (APK): تحديث / تحميل
+    if (appState.native) {
+        appBusy = true;
+        try {
+            appLabel.set('⏳ جاري التحقق...');
+            const release = await getLatestRelease(true);
             appState.release = release;
+            if (!appState.installed) appState.installed = await getInstalledVersion();
+
+            if (!release) {
+                renderAppButton();
+                appLabel.set('⚠️ تعذر التحقق', 4000);
+            } else if (renderAppButton()) {
+                await openDownload(release.url);
+            } else {
+                appLabel.set('✅ أنت على آخر نسخة', 4000);
+            }
+        } catch (err) {
+            console.error('❌ خطأ في زر التطبيق:', err);
+            appLabel.set('⚠️ تعذر التحقق', 4000);
+        } finally {
+            appBusy = false;
+        }
+        return;
+    }
+
+    // 2) أندرويد متصفح عادي: تحميل APK مباشرة من أول ضغطة
+    if (platform === 'android') {
+        appBusy = true;
+        try {
+            appLabel.set('⏳ جاري تحضير التحميل...');
+            // نجيب أحدث Release مباشرة عشان مينزلش نسخة قديمة من الكاش
+            let release = await getLatestRelease(true);
+            appState.release = release;
+            if (!release) release = appState.release;
 
             if (release && release.url) {
                 triggerWebDownload(release.url);
                 appLabel.set(`📱 تحميل ${tagLabel(release.tag)}`, 3000);
             } else {
-                // fallback أخير فقط لو GitHub API فشل تمامًا
                 triggerWebDownload(RELEASES_PAGE_URL);
                 appLabel.set('⚠️ تعذر جلب رابط APK', 4000);
             }
-            return;
-        }
-
-        appLabel.set('⏳ جاري التحقق...');
-        const release = await getLatestRelease(true);
-        appState.release = release;
-        if (!appState.installed) appState.installed = await getInstalledVersion();
-
-        if (!release) {
             renderAppButton();
-            appLabel.set('⚠️ تعذر التحقق', 4000);
-        } else if (renderAppButton()) {
-            await openDownload(release.url);
-        } else {
-            appLabel.set('✅ أنت على آخر نسخة', 4000);
+        } catch (err) {
+            console.error('❌ خطأ تحميل APK:', err);
+            triggerWebDownload(RELEASES_PAGE_URL);
+            appLabel.set('⚠️ تعذر جلب رابط APK', 4000);
+        } finally {
+            appBusy = false;
         }
-    } catch (err) {
-        console.error('❌ خطأ في زر التطبيق:', err);
-        appLabel.set('⚠️ تعذر التحقق', 4000);
-    } finally {
-        appBusy = false;
+        return;
     }
+
+    // 3) PWA / اختصار على الديسكتوب (وأندرويد Desktop Mode)
+    if (canInstallPWA()) {
+        appBusy = true;
+        try {
+            const result = await promptInstall();
+            if (!result.ok) appLabel.set('⚠️ تم إلغاء التثبيت', 3000);
+        } finally {
+            appBusy = false;
+        }
+        return;
+    }
+
+    if (isInstalledPWA()) {
+        appLabel.set('✅ التطبيق مثبّت', 3000);
+        return;
+    }
+
+    // 4) iOS
+    if (platform === 'ios') {
+        appLabel.set('📱 شارك ⬆️ ثم Add to Home Screen', 8000);
+        return;
+    }
+
+    // 5) ديسكتوب / وضع Desktop: إرشاد لتثبيت الاختصار بدل «متصفح فقط»
+    if (isDesktop(platform)) {
+        appLabel.set('📲 من قائمة المتصفح: تثبيت التطبيق / إنشاء اختصار', 8000);
+        return;
+    }
+
+    appLabel.set('📱 تحميل التطبيق', 4000);
 }
