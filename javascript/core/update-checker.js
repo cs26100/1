@@ -1,10 +1,9 @@
 // =====================================
-// update-checker.js - زرّين التحديث + PWA install
+// update-checker.js - زرّين التحديث + تحميل APK
 // =====================================
 import { RELEASES_API_URL, RELEASES_PAGE_URL, apkDownloadUrl, GITHUB_USER, REPO_NAME } from './config.js';
 import { clearAppCaches } from './utils.js';
 import { isNativeApp, getPlugin } from '../features/sync-local.js';
-import { initPWAInstall, canInstallPWA, promptInstall, isInstalledPWA } from './pwa-install.js';
 
 const API = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}`;
 const RELEASE_CACHE_KEY = 'app_release_cache';
@@ -238,16 +237,8 @@ function renderAppButton() {
     const { native, release, installed } = appState;
     let text = '📱 تحميل التطبيق';
     let hasUpdate = false;
-    let state = 'default';
 
-    // 🆕 Priority: PWA install > native update > platform-specific
-    if (canInstallPWA()) {
-        text = '📲 تثبيت التطبيق';
-        state = 'pwa';
-    } else if (isInstalledPWA()) {
-        text = '✅ التطبيق مثبّت';
-        state = 'installed';
-    } else if (platform === 'ios') {
+    if (platform === 'ios') {
         text = '📱 تثبيت على iPhone';
     } else if (isDesktop(platform)) {
         text = '💻 متصفح فقط';
@@ -262,6 +253,8 @@ function renderAppButton() {
             } else {
                 text = `📱 تحميل التطبيق ${tagLabel(release.tag)}`;
             }
+        } else {
+            text = '📱 تحميل التطبيق';
         }
     }
 
@@ -269,10 +262,18 @@ function renderAppButton() {
     if (_appBtnEl) {
         _appBtnEl.classList.toggle('has-update', hasUpdate);
         _appBtnEl.setAttribute('data-platform', platform);
-        _appBtnEl.setAttribute('data-state', state);
     }
     appLabel.setBase(text);
     return hasUpdate;
+}
+
+function triggerWebDownload(url) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
 }
 
 async function openDownload(url) {
@@ -282,9 +283,7 @@ async function openDownload(url) {
             try { await Browser.open({ url }); return; } catch (e) { console.warn('⚠️ Browser.open فشل:', e); }
         }
     }
-    const a = document.createElement('a');
-    a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    document.body.appendChild(a); a.click(); a.remove();
+    triggerWebDownload(url);
 }
 
 export async function initUpdateButtons() {
@@ -292,10 +291,6 @@ export async function initUpdateButtons() {
     appState.platform = detectPlatform();
     appState.release = readReleaseCache();
     renderAppButton();
-
-    // 🆕 PWA install listener
-    initPWAInstall();
-    window.addEventListener('pwa-install-state-changed', () => { renderAppButton(); });
 
     refreshSiteButton().catch(() => {});
 
@@ -317,26 +312,6 @@ export async function initUpdateButtons() {
 export async function onAppButtonClick() {
     if (appBusy) return;
 
-    // 🆕 PWA install — priority
-    if (canInstallPWA()) {
-        appBusy = true;
-        try {
-            const result = await promptInstall();
-            if (!result.ok) {
-                appLabel.set('⚠️ تم إلغاء التثبيت', 3000);
-            }
-        } finally {
-            appBusy = false;
-        }
-        return;
-    }
-
-    // 🆕 Already installed PWA
-    if (isInstalledPWA()) {
-        appLabel.set('✅ التطبيق مثبّت', 3000);
-        return;
-    }
-
     const platform = appState.platform;
 
     if (platform === 'ios') {
@@ -353,11 +328,26 @@ export async function onAppButtonClick() {
     appBusy = true;
     try {
         if (!appState.native) {
-            if (appState.release) {
-                await openDownload(appState.release.url);
-                getLatestRelease(true).then(release => { appState.release = release; renderAppButton(); });
+            let release = appState.release;
+
+            // ✅ لو الكاش جاهز: نزّل الـ APK فورًا (بدون انتظار) عشان نحافظ على user gesture
+            if (release && release.url) {
+                triggerWebDownload(release.url);
+                return;
+            }
+
+            // ✅ لو مفيش كاش: هات آخر Release ثم نزّل مباشرة (بدون فتح صفحة GitHub)
+            appLabel.set('⏳ جاري تحضير التحميل...');
+            release = await getLatestRelease(true);
+            appState.release = release;
+
+            if (release && release.url) {
+                triggerWebDownload(release.url);
+                appLabel.set(`📱 تحميل ${tagLabel(release.tag)}`, 3000);
             } else {
-                await openDownload(RELEASES_PAGE_URL);
+                // fallback أخير فقط لو GitHub API فشل تمامًا
+                triggerWebDownload(RELEASES_PAGE_URL);
+                appLabel.set('⚠️ تعذر جلب رابط APK', 4000);
             }
             return;
         }

@@ -1,7 +1,7 @@
 // ============================================
 // network.js - كشف حالة الاتصال الفعلي
 // ============================================
-const CHECK_URL = 'https://cdn.jsdelivr.net/gh/cs26100/1@main/package.json';
+const CHECK_URL = 'https://cdn.jsdelivr.net/gh/c26100/1@main/package.json';
 const CHECK_TIMEOUT_MS = 3000;
 const CACHE_TTL_MS = 4000;
 const PERIODIC_INTERVAL_MS = 120000; // ✅ كان 20000 — قللنا الاستهلاك

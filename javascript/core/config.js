@@ -4,9 +4,9 @@
 
 export const REPO_NAME = "1";
 export const APP_TITLE = "CS26";
-export const GITHUB_USER = "cs26100";
+export const GITHUB_USER = "c26100";
 export const firebaseConfig = {
-  databaseURL: "https://cs26100-18ac7-default-rtdb.firebaseio.com"
+  databaseURL: "https://c26100-18ac7-default-rtdb.firebaseio.com"
 };
 
 export const LEADERBOARD_DB_URL = firebaseConfig.databaseURL;
