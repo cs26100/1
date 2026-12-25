@@ -3,21 +3,24 @@
 // ============================================
 import { normalizeArabic } from './utils.js';
 
-// ⚠️ املأ القائمة دي بالكلمات غير اللائقة (عربي + إنجليزي)
-// كل عنصر = كلمة واحدة؛ المقارنة بتشيل المسافات والرموز وتوحّد الحروف
-export const PROFANITY_LIST = [
-    // أمثلة على الشكل فقط — استبدلها بكلمات فعلية:
-    // 'لفظ1',
-    // 'لفظ2',
-    // 'badword',
+export const ALLOWLIST = [
+    'ahmed', 'mohamed', 'mahmoud', 'omar', 'ali', 'george', 'sara', 'nour',
+    'احمد', 'محمد', 'محمود', 'عمر', 'علي', 'جورج', 'ساره', 'نور',
 ];
 
-// 📛 حظر بالـ static HEX (سريع، لكن بيتغير لو المستخدم مسح بيانات المتصفح)
+export const PROFANITY_LIST = [
+    'لفظ خارج', 'badword',
+    'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'dick', 'pussy',
+    'cock', 'whore', 'slut', 'fag', 'faggot', 'retard', 'nigger', 'nigga',
+    'cunt', 'wanker', 'twat', 'bollocks',
+    'شرموط', 'متناك', 'خول', 'عرص', 'معرص', 'منيوك', 'كسختك',
+    'كسمك', 'ابن الكلب', 'ابن الوسخه', 'وسخ', 'زباله', 'قحبه',
+    'كلب', 'حمار', 'غبي', 'تافه', 'يلعن', 'لعنه',
+];
+
 export const BANNED_HEX_IDS = [
     // '707AECFC',
 ];
-
-// 📛 حظر بالـ device fingerprint (أقوى، ثابت على نفس الجهاز/المتصفح)
 export const BANNED_DEVICE_IDS = [
     // 'a1b2c3d4e5f6g7h8',
 ];
@@ -26,18 +29,41 @@ function squash(text) {
     return normalizeArabic(text).replace(/[\s\-_.,!?*0-9]/g, '');
 }
 
-const _normBad = PROFANITY_LIST
-    .map(w => squash(w))
-    .filter(Boolean);
+const _normAllow = new Set(ALLOWLIST.map(w => squash(w)).filter(Boolean));
+const _normBad = PROFANITY_LIST.map(w => squash(w)).filter(Boolean);
+const _profanityCache = new Map();
 
 export function hasProfanity(name) {
     if (!name) return false;
     const s = squash(name);
     if (!s) return false;
-    for (let i = 0; i < _normBad.length; i++) {
-        if (s.indexOf(_normBad[i]) !== -1) return true;
+    if (_normAllow.has(s)) return false;
+
+    if (_profanityCache.has(s)) {
+        return _profanityCache.get(s);
     }
-    return false;
+
+    const tokens = normalizeArabic(name)
+        .toLowerCase()
+        .split(/[\s\-_.,!?*0-9]+/)
+        .filter(Boolean);
+
+    let flagged = false;
+    for (let i = 0; i < _normBad.length; i++) {
+        const bad = _normBad[i];
+        if (bad.length < 4) {
+            if (tokens.includes(bad)) {
+                flagged = true;
+                break;
+            }
+        } else if (s.indexOf(bad) !== -1) {
+            flagged = true;
+            break;
+        }
+    }
+
+    _profanityCache.set(s, flagged);
+    return flagged;
 }
 
 export function isBannedHex(hex) {
