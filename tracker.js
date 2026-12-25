@@ -55,7 +55,6 @@ const UserTracker = {
                 platform: navigator.platform,
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 canvas: await this.getCanvasFingerprint(),
-                audio: await this.getAudioFingerprint(),
                 webgl: this.getWebGLFingerprint(),
                 touch: navigator.maxTouchPoints > 0,
                 hardwareConcurrency: navigator.hardwareConcurrency || 'N/A',
@@ -88,17 +87,6 @@ const UserTracker = {
             ctx.fillText('MUE-Tracker-🔒', 2, 15);
             return canvas.toDataURL().substring(0, 100);
         } catch (e) { return 'canvas_blocked'; }
-    },
-
-    async getAudioFingerprint() {
-        try {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return 'no_audio';
-            const context = new AudioContext();
-            const fingerprint = [context.sampleRate, context.destination.channelCount].join('_');
-            context.close();
-            return fingerprint;
-        } catch (e) { return 'audio_blocked'; }
     },
 
     getWebGLFingerprint() {
@@ -173,7 +161,6 @@ const UserTracker = {
             type: type,
             details: details
         });
-        // حد أقصى للنشاطات في الذاكرة عشان ميكبرش بلا داعي
         if (this.activities.length > 500) {
             this.activities = this.activities.slice(-500);
         }
@@ -255,7 +242,7 @@ const UserTracker = {
             data.append("26-Page_URL", window.location.href);
 
             // ═══════════════════════════════════════════════════
-            // Tier 6 — النشاطات (final only) — مفصولة عن بعض
+            // Tier 6 — النشاطات (final only)
             // ═══════════════════════════════════════════════════
             if (isFinal) {
                 if (this.activities.length > 0) {
@@ -359,7 +346,6 @@ window.trackGameScore = (score) => {
     const totalGames = parseInt(localStorage.getItem('total_games_played') || '0') + 1;
     localStorage.setItem('total_games_played', totalGames.toString());
 
-    // 🆕 إرسال فوري عشان الـ Score يظهر في التقرير في نفس اللحظة
     UserTracker.send("لعبة منتهية", true);
 };
 
