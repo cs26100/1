@@ -5,6 +5,12 @@
 import { fetchTop5, LeaderboardCache, PersonalRecord } from './leaderboard-core.js';
 import { escapeHTML } from '../core/utils.js';
 
+function isCurrentEntry(e, currentDeviceId) {
+    if (!e || !currentDeviceId) return false;
+    if (e.device_id === currentDeviceId) return true;
+    return Array.isArray(e.deviceIds) && e.deviceIds.indexOf(currentDeviceId) !== -1;
+}
+
 export function renderLeaderboard(listEl, top5, currentDeviceId) {
     if (!listEl) return;
     if (!top5.length) {
@@ -19,7 +25,7 @@ export function renderLeaderboard(listEl, top5, currentDeviceId) {
     listEl.innerHTML = top5.map((e, i) => {
         const medal = (_medals[i] !== undefined) ? _medals[i] : '';
         const topClass = i < 3 ? `top${i + 1}` : '';
-        const cur = e.device_id === currentDeviceId ? 'current-player' : '';
+        const cur = isCurrentEntry(e, currentDeviceId) ? 'current-player' : '';
         return `<li class="leaderboard-item ${topClass} ${cur}">
             <span class="leaderboard-rank">${medal} #${i + 1}</span>
             <span class="leaderboard-name">${escapeHTML(e.name)}</span>
@@ -41,7 +47,7 @@ export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache =
     const EMOJIS = ['🥇', '🥈', '🥉', '#4', '#5'];
     listEl.innerHTML = top5.map((e, i) => {
         const rankClass = i < 3 ? `lb-rank-${i + 1}` : '';
-        const cur = e.device_id === currentDeviceId ? 'lb-current' : '';
+        const cur = isCurrentEntry(e, currentDeviceId) ? 'lb-current' : '';
         return `<li class="live-lb-item ${rankClass} ${cur}" style="animation-delay:${i * 60}ms">
             <span class="live-lb-rank">${EMOJIS[i]}</span>
             <span class="live-lb-name">${escapeHTML(e.name)}</span>
@@ -72,10 +78,8 @@ export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = nu
         renderLiveLeaderboard(listEl, data, currentDeviceId, fromCache, statusEl);
 
         if (statusEl && !fromCache) {
-            // مصدر البيانات الفعلي
             if (source === 'cloud') statusEl.textContent = '☁️ سحابة';
             else if (source === 'manual') statusEl.textContent = '📋 يدوي';
-            // source === 'cache' بيتعالج في renderLiveLeaderboard
         }
     } catch (e) {
         if (statusEl) {
