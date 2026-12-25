@@ -8,8 +8,17 @@ export const GITHUB_USER = "cs26100";
 export const firebaseConfig = {
   databaseURL: "https://cs26100-18ac7-default-rtdb.firebaseio.com"
 };
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
+
+export const LEADERBOARD_DB_URL = firebaseConfig.databaseURL;
+if (typeof firebase !== 'undefined' && firebase.initializeApp) {
+  try {
+    if (!firebase.apps || !firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+  } catch (e) {
+    console.warn('⚠️ Firebase init skipped:', e && e.message);
+  }
+}
 export const TREE_API_URL = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}/git/trees/main?recursive=1`;
 export const RAW_CONTENT_BASE = `https://raw.githubusercontent.com/${GITHUB_USER}/${REPO_NAME}/main/`;
 
