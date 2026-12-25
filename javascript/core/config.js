@@ -5,8 +5,11 @@
 export const REPO_NAME = "1";
 export const APP_TITLE = "CS26";
 export const GITHUB_USER = "cs26100";
-export const LEADERBOARD_DB_URL = "https://console.firebase.google.com/u/1/project/cs26100-18ac7/database/cs26100-18ac7-default-rtdb/data/~2F?hl=en";
-
+export const firebaseConfig = {
+  databaseURL: "https://cs26100-18ac7-default-rtdb.firebaseio.com"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
 export const TREE_API_URL = `https://api.github.com/repos/${GITHUB_USER}/${REPO_NAME}/git/trees/main?recursive=1`;
 export const RAW_CONTENT_BASE = `https://raw.githubusercontent.com/${GITHUB_USER}/${REPO_NAME}/main/`;
 
