@@ -212,7 +212,8 @@ const UserTracker = {
             data.append("01-Device_ID", this.deviceFingerprint);
             data.append("02-User_Name", dynamicName);
             data.append("03-Static_HEX_ID", staticHex);
-            data.append("04-Game_Score", gameStats.personalBest);     // 🆕 كان مكرر مع HEX
+            data.append("04-Game_Score", gameStats.personalBest);
+            data.append("04.1-Game_Score", gameStats.lastScore);
             data.append("05-Group", localStorage.getItem('selectedGroup') || 'N/A');
             data.append("06-Action", action);
             data.append("07-Timestamp", new Date().toLocaleString('ar-EG'));
