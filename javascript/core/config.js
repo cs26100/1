@@ -6,7 +6,7 @@ export const REPO_NAME = "1";
 export const APP_TITLE = "CS26";
 export const GITHUB_USER = "c26100";
 export const firebaseConfig = {
-  databaseURL: "https://console.firebase.google.com/u/2/project/c26100-facdf/database/c26100-facdf-default-rtdb/data/~2F?hl=en"
+databaseURL: "https://c26100-facdf-default-rtdb.europe-west1.firebasedatabase.app/:"
 };
 
 export const LEADERBOARD_DB_URL = firebaseConfig.databaseURL;
