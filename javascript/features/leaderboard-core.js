@@ -7,7 +7,7 @@ import { cloudConfigured, fetchCloudTop5, pushCloudScore, nameKey } from './lead
 
 export const LEADERBOARD_CACHE_KEY = 'leaderboard_top5_cache';
 export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000;
-export const MAX_CLOUD_SCORES = 5;
+export const MAX_CLOUD_SCORES = 50;
 const PENDING_KEY = 'pending_score_upload';
 
 export const LeaderboardCache = {

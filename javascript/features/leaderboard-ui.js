@@ -17,6 +17,12 @@ function isCurrentEntry(e, currentDeviceId) {
     return Array.isArray(e.deviceIds) && e.deviceIds.indexOf(currentDeviceId) !== -1;
 }
 
+function rankBadge(i) {
+    const medals = ['🥇', '🥈', '🥉'];
+    if (i < 3) return medals[i];
+    return `#${i + 1}`;
+}
+
 function renderStatusWithRefresh(statusEl, text, className, onRefresh) {
     if (!statusEl) return;
     statusEl.innerHTML = `${text} <button type="button" class="lb-refresh-btn" title="تحديث الكاش" aria-label="تحديث الكاش">🔄</button>`;
@@ -35,7 +41,7 @@ function renderStatusWithRefresh(statusEl, text, className, onRefresh) {
 
 export function renderLeaderboard(listEl, top5, currentDeviceId) {
     if (!listEl) return;
-    if (!top5.length) {
+    if (!top5 || !top5.length) {
         listEl.innerHTML = `<li class="leaderboard-item">
             <span class="leaderboard-rank">-</span>
             <span class="leaderboard-name">لا توجد نتائج بعد</span>
@@ -63,7 +69,7 @@ export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache =
         loadLiveLeaderboard(listEl, currentDeviceId, statusEl, { forceCloud: true }).catch(() => {});
     };
 
-    if (!top5.length) {
+    if (!top5 || !top5.length) {
         listEl.innerHTML = `<li class="live-lb-empty">لا توجد نتائج بعد 🎮</li>`;
         let text = 'فارغ';
         let cls = 'live-lb-status';
@@ -74,12 +80,11 @@ export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache =
         return;
     }
 
-    const EMOJIS = ['🥇', '🥈', '🥉', '#4', '#5'];
     listEl.innerHTML = top5.map((e, i) => {
         const rankClass = i < 3 ? `lb-rank-${i + 1}` : '';
         const cur = isCurrentEntry(e, currentDeviceId) ? 'lb-current' : '';
-        return `<li class="live-lb-item ${rankClass} ${cur}" style="animation-delay:${i * 60}ms">
-            <span class="live-lb-rank">${EMOJIS[i]}</span>
+        return `<li class="live-lb-item ${rankClass} ${cur}" style="animation-delay:${Math.min(i * 20, 500)}ms">
+            <span class="live-lb-rank">${rankBadge(i)}</span>
             <span class="live-lb-name">${escapeHTML(e.name)}</span>
             <span class="live-lb-score">${escapeHTML(e.score)} ⭐</span>
         </li>`;
@@ -132,7 +137,6 @@ export function renderLeaderboardError(listEl, currentDeviceId, statusEl) {
 export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = null, options = {}) {
     const { forceCloud = false } = options;
 
-    // ✅ لو مش بنجبر التحديث: اعتمد على الكاش المحلي فورًا بدون أي طلب شبكة
     if (!forceCloud) {
         const cached = LeaderboardCache.loadStale();
         if (cached !== null) {
@@ -146,7 +150,6 @@ export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = nu
         statusEl.className = 'live-lb-status';
     }
 
-    // ✅ لو فيه سكور معلّق وبنعمل تحديث، نحاول نبعته الأول
     if (forceCloud) {
         try {
             if (getPendingScoreUpload() && (typeof navigator === 'undefined' || navigator.onLine !== false)) {

@@ -6,7 +6,7 @@ import { normalizeArabic } from '../core/utils.js';
 import { filterLeaderboard } from '../core/moderation.js';
 
 const TIMEOUT_MS = 5000;
-const MAX_SCORES = 5;
+const MAX_SCORES = 50;
 const SCORE_KEY = 'leaderboard';
 const MAX_SCORE_VALUE = 10000;
 const MAX_NAME_LEN = 30;

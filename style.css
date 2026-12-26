@@ -662,7 +662,7 @@ img, image, svg, rect {
 .live-lb-status.loaded { color: #2ecc71; }
 .live-lb-status.error  { color: #e74c3c; }
 .live-lb-scroll {
-  max-height: 190px; overflow-y: auto; overflow-x: hidden;
+  max-height: 320px; overflow-y: auto; overflow-x: hidden;
   scroll-behavior: smooth; scrollbar-width: thin;
   scrollbar-color: rgba(243,156,18,0.5) transparent;
 }
