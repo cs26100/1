@@ -3,7 +3,7 @@
 // ============================================
 
 import { FORMSPREE_URL } from '../core/config.js';
-import { cloudConfigured, fetchCloudTop5, pushCloudScore } from './leaderboard-cloud.js';
+import { cloudConfigured, fetchCloudTop5, pushCloudScore, nameKey } from './leaderboard-cloud.js';
 
 export const LEADERBOARD_CACHE_KEY = 'leaderboard_top5_cache';
 export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000;
@@ -44,6 +44,7 @@ export const LeaderboardCache = {
             if (!cleanDevice) return current;
 
             const now = Date.now();
+            const nk = nameKey(cleanName);
             const traits = { screen: '', dpr: '', devType: '' };
             try {
                 if (typeof screen !== 'undefined') {
@@ -59,15 +60,19 @@ export const LeaderboardCache = {
             const updated = current.map(e => {
                 if (!e) return e;
                 const ids = [e.device_id].concat(Array.isArray(e.deviceIds) ? e.deviceIds : []).filter(Boolean);
-                if (ids.indexOf(cleanDevice) !== -1) {
+                const eNk = nameKey(e.name);
+                const sameDevice = ids.indexOf(cleanDevice) !== -1;
+                const sameName = !!nk && eNk === nk;
+
+                if (sameDevice || sameName) {
                     found = true;
                     const prevScore = Number(e.score) || 0;
                     const newScore = Math.max(prevScore, cleanScore);
                     const newIds = Array.from(new Set(ids.concat(cleanDevice)));
                     return Object.assign({}, e, {
                         score: newScore,
-                        name: cleanName,
-                        device_id: e.device_id || cleanDevice,
+                        name: (cleanScore >= prevScore) ? cleanName : e.name,
+                        device_id: (cleanScore >= prevScore) ? cleanDevice : (e.device_id || cleanDevice),
                         deviceIds: newIds,
                         ts: now
                     });
@@ -115,7 +120,7 @@ export const PersonalRecord = {
     }
 };
 
-// ── Pending score upload (for failed cloud sends) ─────
+// ── Pending score upload ──────────────────────────────
 export function getPendingScoreUpload() {
     try {
         const raw = localStorage.getItem(PENDING_KEY);
@@ -218,7 +223,7 @@ export async function fetchTop5(forceCloud = false) {
 export async function sendScoreToServer(playerName, playerScore, deviceId) {
     let anySuccess = false;
 
-    // 1) Formspree (audit trail)
+    // 1) Formspree
     try {
         const formData = new FormData();
         formData.append('Type', 'Game_Score');
@@ -233,7 +238,7 @@ export async function sendScoreToServer(playerName, playerScore, deviceId) {
         console.error('❌ خطأ في إرسال Formspree:', error);
     }
 
-    // 2) Cloud RTDB — نخزن الأعلى ونحاول الإرسال، ولو فشل يفضل في pending
+    // 2) Cloud RTDB — نخزن الأعلى في pending ونحاول الإرسال
     try {
         const highest = Math.max(Number(playerScore) || 0, PersonalRecord.get());
         if (queueScoreUpload(playerName, highest, deviceId)) anySuccess = true;
@@ -244,7 +249,6 @@ export async function sendScoreToServer(playerName, playerScore, deviceId) {
     return anySuccess;
 }
 
-// ── Auto retry for pending score ─────────────────────
 let _pendingRetrySetup = false;
 
 export function setupPendingScoreAutoRetry() {

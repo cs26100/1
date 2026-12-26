@@ -45,7 +45,6 @@ export function cloudConfigured() {
     return isConfigured();
 }
 
-// ── بصمة الجهاز الثابتة للتجميع ─────────────────────
 function getDeviceTraits() {
     try {
         const w = (typeof screen !== 'undefined' && screen.width) ? Math.round(screen.width) : 0;
@@ -66,22 +65,19 @@ function getDeviceTraits() {
     }
 }
 
-function nameKey(name) {
-    try { return normalizeArabic(String(name || '').trim()); }
-    catch (e) { return String(name || '').trim().toLowerCase(); }
-}
-
-function signatureOf(e) {
-    const screen = e && e.screen ? String(e.screen) : '';
-    const dpr = (e && e.dpr !== undefined && e.dpr !== null && e.dpr !== '') ? String(e.dpr) : '';
-    const devType = e && e.devType ? String(e.devType) : '';
-    return `${screen}|${dpr}|${devType}`;
+// ✅ مفتاح الاسم الموحّد للدمج
+export function nameKey(name) {
+    try {
+        const n = normalizeArabic(String(name || '').trim());
+        return n.replace(/\s+/g, ' ');
+    } catch (e) {
+        return String(name || '').trim().toLowerCase();
+    }
 }
 
 export async function fetchCloudTop5() {
     if (!isConfigured()) return null;
     try {
-        // ✅ بدون orderBy/limitToLast عشان ميتطلبش .indexOn في Rules
         const url = `${normalizeBaseUrl()}/${SCORE_KEY}.json`;
         const data = await fetchJson(url);
         if (!data) return [];
@@ -100,10 +96,12 @@ export async function fetchCloudTop5() {
 
         const filtered = filterLeaderboard(raw);
 
-        // تجميع: اسم مُطبَّع + (screen|dpr|devType)
+        // ✅ تجميع حسب الاسم الموحّد فقط (حتى لو أجهزة مختلفة تماماً)
         const groups = new Map();
         for (const e of filtered) {
-            const key = `${nameKey(e.name)}::${signatureOf(e)}`;
+            const nk = nameKey(e.name);
+            const key = nk ? `name:${nk}` : `id:${e.device_id || e.id}`;
+
             let g = groups.get(key);
             if (!g) {
                 g = {
@@ -128,13 +126,20 @@ export async function fetchCloudTop5() {
                     g.name = e.name;
                     g.device_id = e.device_id;
                     g.ts = e.ts;
+                    g.screen = e.screen;
+                    g.dpr = e.dpr;
+                    g.devType = e.devType;
                 } else if (e.ts > g.ts) {
                     g.ts = e.ts;
                 }
             }
         }
 
-        const merged = Array.from(groups.values()).sort((a, b) => b.score - a.score);
+        const merged = Array.from(groups.values()).sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            return (a.ts || 0) - (b.ts || 0);
+        });
+
         return merged.slice(0, MAX_SCORES);
     } catch (e) {
         console.warn('⚠️ cloud fetch فشل:', e && e.message);
