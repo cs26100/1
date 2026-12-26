@@ -3,13 +3,18 @@
 // ============================================
 
 import { PersonalRecord, sendScoreToServer, fetchTop5 } from './leaderboard-core.js';
-import { renderLeaderboard, renderLiveLeaderboard, loadLiveLeaderboard, refreshPersonalRecordUI } from './leaderboard-ui.js';
+import {
+    renderLeaderboard,
+    renderLiveLeaderboard,
+    renderLeaderboardError,
+    loadLiveLeaderboard,
+    refreshPersonalRecordUI
+} from './leaderboard-ui.js';
 import { getPlayerName, getDeviceId } from '../core/utils.js';
 
 let _activeGameCleanup = null;
 
 export function initializeMiniGame() {
-    // ✅ تنظيف أي نسخة قديمة شغالة قبل بدء نسخة جديدة
     if (typeof _activeGameCleanup === 'function') {
         try { _activeGameCleanup(); } catch (e) {}
         _activeGameCleanup = null;
@@ -180,7 +185,6 @@ export function initializeMiniGame() {
             }
         }
 
-        // ✅ إرسال النتيجة مرة واحدة مع حماية من فشل الشبكة
         try {
             if (isNewRecord) {
                 await PersonalRecord.syncToCloud(playerName, deviceId);
@@ -190,11 +194,12 @@ export function initializeMiniGame() {
             console.warn('⚠️ فشل إرسال النتيجة:', e);
         }
 
-        // ✅ جلب لوحة الصدارة مع حماية
         let top5 = [];
+        let source = 'error';
         try {
             const res = await fetchTop5(true);
             top5 = (res && Array.isArray(res.data)) ? res.data : [];
+            source = (res && res.source) || '';
         } catch (e) {
             console.warn('⚠️ فشل جلب لوحة الصدارة:', e);
         }
@@ -204,7 +209,11 @@ export function initializeMiniGame() {
         }
 
         if (liveLeaderboardList) {
-            renderLiveLeaderboard(liveLeaderboardList, top5, deviceId, false, liveLeaderboardStatus);
+            if (source === 'error') {
+                renderLeaderboardError(liveLeaderboardList, deviceId, liveLeaderboardStatus);
+            } else {
+                renderLiveLeaderboard(liveLeaderboardList, top5, deviceId, false, liveLeaderboardStatus, source);
+            }
         }
 
         if (typeof window.trackGameScore === 'function') {
