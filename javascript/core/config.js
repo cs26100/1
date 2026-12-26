@@ -2,14 +2,14 @@
 // config.js - الثوابت والإعدادات العامة
 // ============================================
 
-export const REPO_NAME = "1";
-export const APP_TITLE = "CS26";
 export const GITHUB_USER = "c26100";
+export const REPO_NAME = "1";
+
 export const firebaseConfig = {
-databaseURL: "https://c26100-facdf-default-rtdb.europe-west1.firebasedatabase.app/:"
+  databaseURL: "https://c26100-facdf-default-rtdb.europe-west1.firebasedatabase.app"
 };
 
-export const LEADERBOARD_DB_URL = firebaseConfig.databaseURL;
+export const LEADERBOARD_DB_URL = firebaseConfig.databaseURL;export const LEADERBOARD_DB_URL = firebaseConfig.databaseURL;
 if (typeof firebase !== 'undefined' && firebase.initializeApp) {
   try {
     if (!firebase.apps || !firebase.apps.length) {
