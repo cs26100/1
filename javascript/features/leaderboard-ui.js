@@ -62,7 +62,7 @@ export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache =
 
 export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = null) {
     const cached = LeaderboardCache.load();
-    if (cached) {
+    if (cached !== null) {
         renderLiveLeaderboard(listEl, cached, currentDeviceId, true, statusEl);
     } else if (statusEl) {
         statusEl.textContent = '⏳ جاري التحميل...';
@@ -70,16 +70,24 @@ export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = nu
     }
 
     try {
-        const result = await fetchTop5(!!cached);
+        const result = await fetchTop5(cached !== null);
         const data = result.data;
         const fromCache = result.fromCache;
         const source = result.source;
 
         renderLiveLeaderboard(listEl, data, currentDeviceId, fromCache, statusEl);
 
-        if (statusEl && !fromCache) {
-            if (source === 'cloud') statusEl.textContent = '☁️ سحابة';
-            else if (source === 'manual') statusEl.textContent = '📋 يدوي';
+        if (statusEl) {
+            if (source === 'cloud') {
+                statusEl.textContent = '☁️ سحابة';
+                statusEl.className = 'live-lb-status loaded';
+            } else if (source === 'stale-cache') {
+                statusEl.textContent = '📦 كاش قديم (أوفلاين)';
+                statusEl.className = 'live-lb-status loaded';
+            } else if (source === 'error') {
+                statusEl.textContent = '⚠️ تعذر التحديث';
+                statusEl.className = 'live-lb-status error';
+            }
         }
     } catch (e) {
         if (statusEl) {

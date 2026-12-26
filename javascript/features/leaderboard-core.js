@@ -3,40 +3,33 @@
 // ============================================
 
 import { FORMSPREE_URL } from '../core/config.js';
-import { getPlayerName, getDeviceId } from '../core/utils.js';
 import { cloudConfigured, fetchCloudTop5, pushCloudScore } from './leaderboard-cloud.js';
 
 export const LEADERBOARD_CACHE_KEY = 'leaderboard_top5_cache';
 export const LEADERBOARD_CACHE_TTL = 5 * 60 * 1000;
 export const MAX_CLOUD_SCORES = 5;
 
-// Fallback manual leaderboard — يُستخدم لما لا يوجد cloud
-const MANUAL_LEADERBOARD = [
-    { name: "جورج رضا", score: 397 },
-    { name: "محى", score: 49 },
-    { name: "محى", score: 0 },
-    { name: "داود", score: 0 },
-    { name: "عبدالرحمن", score: 0 },
-    { name: "كيرو", score: 0 }
-];
-
 export const LeaderboardCache = {
     save(top5) {
         try {
             localStorage.setItem(LEADERBOARD_CACHE_KEY, JSON.stringify({
-                data: top5,
+                data: Array.isArray(top5) ? top5 : [],
                 savedAt: Date.now()
             }));
         } catch (e) {}
     },
-    load() {
+    load(maxAgeMs = LEADERBOARD_CACHE_TTL) {
         try {
             const raw = localStorage.getItem(LEADERBOARD_CACHE_KEY);
             if (!raw) return null;
             const parsed = JSON.parse(raw);
-            if (Date.now() - parsed.savedAt > LEADERBOARD_CACHE_TTL) return null;
-            return (parsed.data === undefined || parsed.data === null) ? null : parsed.data;
+            if (!parsed || !Array.isArray(parsed.data)) return null;
+            if (maxAgeMs !== Infinity && Date.now() - parsed.savedAt > maxAgeMs) return null;
+            return parsed.data;
         } catch (e) { return null; }
+    },
+    loadStale() {
+        return this.load(Infinity);
     },
     invalidate() {
         try { localStorage.removeItem(LEADERBOARD_CACHE_KEY); } catch (e) {}
@@ -59,44 +52,44 @@ export const PersonalRecord = {
     }
 };
 
-export async function fetchAllCloudScores() {
-    const scoresCopy = JSON.parse(JSON.stringify(MANUAL_LEADERBOARD));
-    return scoresCopy.sort((a, b) => b.score - a.score);
-}
-
 export async function fetchTop5(forceCloud = false) {
-    // 1) Cache (if not forcing)
+    // 1) كاش حديث (لو مش بنجبر السحابة)
     if (!forceCloud) {
         const cached = LeaderboardCache.load();
-        if (cached && cached.length > 0) {
+        if (cached !== null) {
             return { data: cached, fromCache: true, source: 'cache' };
         }
     }
 
-    // 2) Cloud (if configured)
+    // 2) السحابة
     if (cloudConfigured()) {
         const cloudData = await fetchCloudTop5();
         if (cloudData !== null) {
-            // نجحت (حتى لو فاضي = لسه مفيش نتائج)
             LeaderboardCache.save(cloudData);
             return { data: cloudData, fromCache: false, source: 'cloud' };
         }
-        // cloudData === null = فشل → يقع للمانوَال
+
+        // فشل السحابة → نرجع لأي كاش قديم متاح
+        const stale = LeaderboardCache.loadStale();
+        if (stale !== null) {
+            return { data: stale, fromCache: true, source: 'stale-cache' };
+        }
+
+        return { data: [], fromCache: false, source: 'error' };
     }
 
-    // 3) Manual fallback
-const all = await fetchAllCloudScores();
-const top5 = all.slice(0, MAX_CLOUD_SCORES);
-return { data: top5, fromCache: false, source: 'manual' };
-}
-export async function pruneCloudScores() {
-    return Promise.resolve();
+    // 3) لو السحابة مش مظبوطة → كاش قديم أو خطأ
+    const stale = LeaderboardCache.loadStale();
+    if (stale !== null) {
+        return { data: stale, fromCache: true, source: 'stale-cache' };
+    }
+    return { data: [], fromCache: false, source: 'error' };
 }
 
 export async function sendScoreToServer(playerName, playerScore, deviceId) {
     let anySuccess = false;
 
-    // 1) Formspree (audit trail — دايمًا)
+    // 1) Formspree
     try {
         const formData = new FormData();
         formData.append('Type', 'Game_Score');
@@ -112,12 +105,12 @@ export async function sendScoreToServer(playerName, playerScore, deviceId) {
         console.error('❌ خطأ في إرسال Formspree:', error);
     }
 
-    // 2) Cloud RTDB (لو مُفعّل)
+    // 2) Cloud RTDB
     if (cloudConfigured()) {
         const ok = await pushCloudScore(playerName, playerScore, deviceId);
         if (ok) {
             anySuccess = true;
-            LeaderboardCache.invalidate();   // نجبر fetchTop5 الجاي يجيب من السحابة
+            LeaderboardCache.invalidate();
         }
     }
 
