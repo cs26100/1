@@ -85,12 +85,10 @@ export async function fetchTop5(forceCloud = false) {
     }
 
     // 3) Manual fallback
-    const all = await fetchAllCloudScores();
-    const top5 = all.slice(0, MAX_CLOUD_SCORES);
-    if (top5.length) LeaderboardCache.save(top5);
-    return { data: top5, fromCache: false, source: 'manual' };
+const all = await fetchAllCloudScores();
+const top5 = all.slice(0, MAX_CLOUD_SCORES);
+return { data: top5, fromCache: false, source: 'manual' };
 }
-
 export async function pruneCloudScores() {
     return Promise.resolve();
 }

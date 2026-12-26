@@ -7,7 +7,6 @@ import { filterLeaderboard } from '../core/moderation.js';
 
 const TIMEOUT_MS = 5000;
 const MAX_SCORES = 5;
-const FETCH_LIMIT = 50; // نجيب أكتر عشان بعد الدمج يفضل عندنا 5
 const SCORE_KEY = 'leaderboard';
 const MAX_SCORE_VALUE = 10000;
 const MAX_NAME_LEN = 30;
@@ -82,7 +81,8 @@ function signatureOf(e) {
 export async function fetchCloudTop5() {
     if (!isConfigured()) return null;
     try {
-        const url = `${normalizeBaseUrl()}/${SCORE_KEY}.json?orderBy="score"&limitToLast=${FETCH_LIMIT}`;
+        // ✅ بدون orderBy/limitToLast عشان ميتطلبش .indexOn في Rules
+        const url = `${normalizeBaseUrl()}/${SCORE_KEY}.json`;
         const data = await fetchJson(url);
         if (!data) return [];
         if (typeof data !== 'object') return [];
@@ -98,10 +98,9 @@ export async function fetchCloudTop5() {
             devType: (v && v.devType) ? String(v.devType) : ''
         }));
 
-        // 1) فلترة المحظورين/الألفاظ على السجلات الخام
         const filtered = filterLeaderboard(raw);
 
-        // 2) تجميع: اسم مُطبَّع + (screen|dpr|devType)
+        // تجميع: اسم مُطبَّع + (screen|dpr|devType)
         const groups = new Map();
         for (const e of filtered) {
             const key = `${nameKey(e.name)}::${signatureOf(e)}`;
