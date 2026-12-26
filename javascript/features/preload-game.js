@@ -1,7 +1,7 @@
 import { initPreload } from './preload.js';
 import { initializeMiniGame } from './mini-game.js';
 import { loadLiveLeaderboard, refreshPersonalRecordUI } from './leaderboard-ui.js';
-import { PersonalRecord } from './leaderboard-core.js';
+import { PersonalRecord, flushPendingScore } from './leaderboard-core.js';
 import { getPlayerName, getDeviceId } from '../core/utils.js';
 import { fetchGlobalTree } from '../core/group-loader.js';
 import { GROUP_DATA } from '../groups-data.js';
@@ -10,6 +10,9 @@ export function initPreloadSystem(options = {}) {
     const { gameOnly = false } = options;
     const preloadDone = localStorage.getItem('preload_done');
     const preloadScreen = document.getElementById('preload-screen');
+
+    // ✅ محاولة إرسال أي سكور معلّق من قبل
+    flushPendingScore().catch(() => {});
 
     if (gameOnly) {
         if (!preloadScreen) return;

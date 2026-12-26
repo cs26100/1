@@ -7,8 +7,7 @@ import { clearAppCaches, getStaticHexId, escapeHTML, getDeviceId } from '../core
 import { goToWood, pushNavigationState, goToMapEnd } from '../core/navigation.js';
 import { GROUP_ACCESS } from '../groups-data.js';
 import { verifyOnline, isOnlineNow, onNetworkChange } from '../core/network.js';
-import { PersonalRecord, LeaderboardCache } from '../features/leaderboard-core.js';
-import { pushCloudScore } from '../features/leaderboard-cloud.js';
+import { PersonalRecord, LeaderboardCache, queueScoreUpload } from '../features/leaderboard-core.js';
 import { loadLiveLeaderboard } from '../features/leaderboard-ui.js';
 import { hasProfanity, isCurrentUserBanned } from '../core/moderation.js';
 
@@ -165,17 +164,20 @@ export function setupNameButton() {
         const deviceId = getDeviceId();
         try {
             if (score > 0) {
-                await pushCloudScore(clean, score, deviceId);
-                LeaderboardCache.invalidate();
-
-                const liveList = document.getElementById('liveLeaderboardList');
-                const liveStatus = document.getElementById('liveLeaderboardStatus');
-                if (liveList) {
-                    loadLiveLeaderboard(liveList, deviceId, liveStatus);
-                }
+                // ✅ تحديث الكاش المحلي بالاسم الجديد
+                LeaderboardCache.updateLocalScore(clean, score, deviceId);
+                // ✅ حفظ pending (واللي هيحاول يرفعه لوحده)
+                queueScoreUpload(clean, score, deviceId);
             }
         } catch (e) {
-            console.warn('⚠️ فشل تحديث الاسم على السكور القديم:', e);
+            console.warn('⚠️ فشل تحديث الاسم في الكاش:', e);
+        }
+
+        // ✅ عرض لوحة الصدارة من الكاش المحلي (بدون طلب سحابة)
+        const liveList = document.getElementById('liveLeaderboardList');
+        const liveStatus = document.getElementById('liveLeaderboardStatus');
+        if (liveList) {
+            loadLiveLeaderboard(liveList, deviceId, liveStatus);
         }
 
         alert(`✅ تم حفظ الاسم: ${clean}`);

@@ -2,13 +2,35 @@
 // leaderboard-ui.js - دوال عرض القوائم وتحديث الواجهة
 // ============================================
 
-import { fetchTop5, LeaderboardCache, PersonalRecord } from './leaderboard-core.js';
+import {
+    fetchTop5,
+    LeaderboardCache,
+    PersonalRecord,
+    getPendingScoreUpload,
+    flushPendingScore
+} from './leaderboard-core.js';
 import { escapeHTML } from '../core/utils.js';
 
 function isCurrentEntry(e, currentDeviceId) {
     if (!e || !currentDeviceId) return false;
     if (e.device_id === currentDeviceId) return true;
     return Array.isArray(e.deviceIds) && e.deviceIds.indexOf(currentDeviceId) !== -1;
+}
+
+function renderStatusWithRefresh(statusEl, text, className, onRefresh) {
+    if (!statusEl) return;
+    statusEl.innerHTML = `${text} <button type="button" class="lb-refresh-btn" title="تحديث الكاش" aria-label="تحديث الكاش">🔄</button>`;
+    statusEl.className = className;
+    const btn = statusEl.querySelector('.lb-refresh-btn');
+    if (btn) {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (btn.disabled) return;
+            btn.disabled = true;
+            btn.textContent = '⏳';
+            try { onRefresh(); } catch (err) {}
+        });
+    }
 }
 
 export function renderLeaderboard(listEl, top5, currentDeviceId) {
@@ -37,12 +59,18 @@ export function renderLeaderboard(listEl, top5, currentDeviceId) {
 export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache = false, statusEl = null, source = '') {
     if (!listEl) return;
 
+    const refresh = () => {
+        loadLiveLeaderboard(listEl, currentDeviceId, statusEl, { forceCloud: true }).catch(() => {});
+    };
+
     if (!top5.length) {
         listEl.innerHTML = `<li class="live-lb-empty">لا توجد نتائج بعد 🎮</li>`;
-        if (statusEl) {
-            statusEl.textContent = 'فارغ';
-            statusEl.className = 'live-lb-status';
-        }
+        let text = 'فارغ';
+        let cls = 'live-lb-status';
+        if (source === 'stale-cache') { text = '📦 كاش قديم (فشل التحديث)'; cls = 'live-lb-status loaded'; }
+        else if (source === 'cloud') { text = '☁️ سحابة'; cls = 'live-lb-status loaded'; }
+        else if (fromCache || source === 'cache') { text = '📦 من الكاش'; cls = 'live-lb-status loaded'; }
+        renderStatusWithRefresh(statusEl, text, cls, refresh);
         return;
     }
 
@@ -57,18 +85,13 @@ export function renderLiveLeaderboard(listEl, top5, currentDeviceId, fromCache =
         </li>`;
     }).join('');
 
-    if (statusEl) {
-        if (source === 'stale-cache') {
-            statusEl.textContent = '📦 كاش قديم (أوفلاين)';
-            statusEl.className = 'live-lb-status loaded';
-        } else if (source === 'cloud') {
-            statusEl.textContent = '☁️ سحابة';
-            statusEl.className = 'live-lb-status loaded';
-        } else {
-            statusEl.textContent = fromCache ? '📦 من الكاش' : '☁️ مُحدَّثة';
-            statusEl.className = 'live-lb-status loaded';
-        }
-    }
+    let text = fromCache ? '📦 من الكاش' : '☁️ مُحدَّثة';
+    let cls = 'live-lb-status loaded';
+    if (source === 'stale-cache') text = '📦 كاش قديم (فشل التحديث)';
+    else if (source === 'cloud') text = '☁️ سحابة';
+    else if (fromCache || source === 'cache') text = '📦 من الكاش';
+
+    renderStatusWithRefresh(statusEl, text, cls, refresh);
 }
 
 export function renderLeaderboardError(listEl, currentDeviceId, statusEl) {
@@ -109,21 +132,31 @@ export function renderLeaderboardError(listEl, currentDeviceId, statusEl) {
 export async function loadLiveLeaderboard(listEl, currentDeviceId, statusEl = null, options = {}) {
     const { forceCloud = false } = options;
 
+    // ✅ لو مش بنجبر التحديث: اعتمد على الكاش المحلي فورًا بدون أي طلب شبكة
     if (!forceCloud) {
-        const cached = LeaderboardCache.load();
+        const cached = LeaderboardCache.loadStale();
         if (cached !== null) {
             renderLiveLeaderboard(listEl, cached, currentDeviceId, true, statusEl, 'cache');
-        } else if (statusEl) {
-            statusEl.textContent = '⏳ جاري التحميل...';
-            statusEl.className = 'live-lb-status';
+            return;
         }
-    } else if (statusEl) {
-        statusEl.textContent = '⏳ جاري إعادة المحاولة...';
+    }
+
+    if (statusEl) {
+        statusEl.textContent = forceCloud ? '⏳ جاري تحديث الكاش...' : '⏳ جاري التحميل...';
         statusEl.className = 'live-lb-status';
     }
 
+    // ✅ لو فيه سكور معلّق وبنعمل تحديث، نحاول نبعته الأول
+    if (forceCloud) {
+        try {
+            if (getPendingScoreUpload() && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+                await flushPendingScore();
+            }
+        } catch (e) {}
+    }
+
     try {
-        const result = await fetchTop5(forceCloud);
+        const result = await fetchTop5(true);
         const data = result && Array.isArray(result.data) ? result.data : [];
         const fromCache = !!(result && result.fromCache);
         const source = (result && result.source) || '';

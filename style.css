@@ -1052,3 +1052,35 @@ body:not(.search-is-open) #js-toggle-container { display: none !important; }
 .live-lb-empty .lb-retry-btn {
   margin-inline-start: 8px;
 }
+/* أزرار إعادة المحاولة/تحديث الكاش للوحة الصدارة */
+.lb-retry-btn,
+.lb-refresh-btn {
+  background: rgba(243, 156, 18, 0.15);
+  border: 1px solid #f39c12;
+  color: #f39c12;
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin-inline-start: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1.4;
+  vertical-align: middle;
+  font-family: inherit;
+  transition: background 0.2s, transform 0.15s;
+}
+.lb-retry-btn:hover,
+.lb-refresh-btn:hover {
+  background: rgba(243, 156, 18, 0.3);
+}
+.lb-retry-btn:active,
+.lb-refresh-btn:active {
+  transform: scale(0.96);
+}
+.lb-retry-btn:disabled,
+.lb-refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.live-lb-empty .lb-retry-btn {
+  margin-inline-start: 8px;
+}

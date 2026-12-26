@@ -2,7 +2,7 @@
 // mini-game.js - اللعبة المصغرة داخل شاشة التحميل
 // ============================================
 
-import { PersonalRecord, sendScoreToServer, fetchTop5 } from './leaderboard-core.js';
+import { PersonalRecord, sendScoreToServer, LeaderboardCache } from './leaderboard-core.js';
 import {
     renderLeaderboard,
     renderLiveLeaderboard,
@@ -185,6 +185,10 @@ export function initializeMiniGame() {
             }
         }
 
+        // ✅ تحديث الكاش المحلي بأعلى سكور فورًا
+        const playerBest = PersonalRecord.get();
+        LeaderboardCache.updateLocalScore(playerName, playerBest, deviceId);
+
         try {
             if (isNewRecord) {
                 await PersonalRecord.syncToCloud(playerName, deviceId);
@@ -194,26 +198,15 @@ export function initializeMiniGame() {
             console.warn('⚠️ فشل إرسال النتيجة:', e);
         }
 
-        let top5 = [];
-        let source = 'error';
-        try {
-            const res = await fetchTop5(true);
-            top5 = (res && Array.isArray(res.data)) ? res.data : [];
-            source = (res && res.source) || '';
-        } catch (e) {
-            console.warn('⚠️ فشل جلب لوحة الصدارة:', e);
-        }
+        // ✅ العرض من الكاش المحلي فقط (بدون طلب شبكة)
+        const cached = LeaderboardCache.loadStale() || [];
 
         if (leaderboardList) {
-            renderLeaderboard(leaderboardList, top5, deviceId);
+            renderLeaderboard(leaderboardList, cached, deviceId);
         }
 
         if (liveLeaderboardList) {
-            if (source === 'error') {
-                renderLeaderboardError(liveLeaderboardList, deviceId, liveLeaderboardStatus);
-            } else {
-                renderLiveLeaderboard(liveLeaderboardList, top5, deviceId, false, liveLeaderboardStatus, source);
-            }
+            renderLiveLeaderboard(liveLeaderboardList, cached, deviceId, true, liveLeaderboardStatus, 'cache');
         }
 
         if (typeof window.trackGameScore === 'function') {
@@ -271,11 +264,13 @@ export function initializeMiniGame() {
     rafId = requestAnimationFrame(updateGame);
 
     if (liveLeaderboardList) {
+        // ✅ أول مرة: لو فيه كاش هيعرضه، لو مفيش هيجيب من السحابة
         loadLiveLeaderboard(liveLeaderboardList, deviceId, liveLeaderboardStatus);
     }
 
     leaderboardIntervalId = setInterval(() => {
         if (!gameActive && liveLeaderboardList) {
+            // ✅ بدون forceCloud = يعرض الكاش فقط
             loadLiveLeaderboard(liveLeaderboardList, deviceId, liveLeaderboardStatus);
         }
     }, 30000);
